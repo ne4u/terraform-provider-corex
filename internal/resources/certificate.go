@@ -31,7 +31,7 @@ type certificateModel struct {
 	Name           types.String `tfsdk:"name"`
 	Domain         types.String `tfsdk:"domain"`
 	Kind           types.String `tfsdk:"kind"`
-	Provider       types.String `tfsdk:"provider"`
+	Provider       types.String `tfsdk:"provider_name"`
 	Email          types.String `tfsdk:"email"`
 	IsWildcard     types.Bool   `tfsdk:"is_wildcard"`
 	AutoRenew      types.Bool   `tfsdk:"auto_renew"`
@@ -57,7 +57,7 @@ func (r *CertificateResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"name":            stringAttr("Certificate name.", true),
 			"domain":          stringAttr("Domain name for the certificate.", true),
 			"kind":            stringAttr("Certificate kind (e.g. letsencrypt, manual).", false),
-			"provider":        stringAttr("Certificate provider.", false),
+			"provider_name":   stringAttr("Certificate provider.", false),
 			"email":           stringAttr("Email used for ACME registration.", false),
 			"is_wildcard":     boolAttr("Whether the certificate is a wildcard.", false),
 			"auto_renew":      boolAttr("Whether to auto-renew the certificate.", false),

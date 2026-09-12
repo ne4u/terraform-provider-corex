@@ -3,6 +3,7 @@ package resources
 import (
 	"context"
 
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -136,6 +137,11 @@ func (r *GlobalOptionsResource) Update(ctx context.Context, req resource.UpdateR
 func (r *GlobalOptionsResource) Delete(ctx context.Context, _ resource.DeleteRequest, _ *resource.DeleteResponse) {
 	// Singleton: delete is a no-op.
 	_ = ctx
+}
+
+func (r *GlobalOptionsResource) ImportState(ctx context.Context, _ resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	// Singleton: any import ID is accepted; the fixed identifier is set on Read.
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), types.StringValue(globalOptionsID))...)
 }
 
 func (m *globalOptionsModel) toAPI() []client.HaproxyOption {

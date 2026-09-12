@@ -8,11 +8,12 @@ import (
 
 // SecurityList represents a generic security list (network, asn, geo, ja4, pattern).
 type SecurityList struct {
-	ID          int        `json:"id"`
-	Name        string     `json:"name"`
-	Description *string    `json:"description"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
+	ID          int                  `json:"id"`
+	Name        string               `json:"name"`
+	Description *string              `json:"description"`
+	Entries     []SecurityListEntry  `json:"entries,omitempty"`
+	CreatedAt   time.Time            `json:"created_at"`
+	UpdatedAt   time.Time            `json:"updated_at"`
 }
 
 // SecurityListEntry represents an entry within a security list.

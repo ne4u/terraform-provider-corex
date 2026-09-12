@@ -9,8 +9,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/ne4u/terraform-provider-corex/internal/client"
 )
@@ -143,17 +143,47 @@ func (r *McpTeamMemberResource) Delete(ctx context.Context, req resource.DeleteR
 func (r *McpTeamMemberResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	parts := strings.SplitN(req.ID, ":", 2)
 	if len(parts) != 2 {
-		resp.Diagnostics.AddError("Invalid import ID", "Expected format {team_id}:{user_id}")
+		resp.Diagnostics.AddError("Invalid import ID", "Expected format {team_name}:{user_username} or {team_id}:{user_id}")
 		return
 	}
+
+	// Try name-based import: resolve team name and user username via API.
+	teams, teamErr := r.cli.ListMcpTeams(ctx)
+	users, userErr := r.cli.ListUsers(ctx)
+	if teamErr == nil && userErr == nil {
+		var teamID, userID int
+		teamFound, userFound := false, false
+		for _, t := range teams {
+			if t.Name == parts[0] || t.Slug == parts[0] {
+				teamID = t.ID
+				teamFound = true
+				break
+			}
+		}
+		for _, u := range users {
+			if u.Username == parts[1] {
+				userID = u.ID
+				userFound = true
+				break
+			}
+		}
+		if teamFound && userFound {
+			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), types.StringValue(req.ID))...)
+			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("team_id"), types.Int64Value(int64(teamID)))...)
+			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("user_id"), types.Int64Value(int64(userID)))...)
+			return
+		}
+	}
+
+	// Fall back to numeric "{team_id}:{user_id}".
 	teamID, err := strconv.Atoi(parts[0])
 	if err != nil {
-		resp.Diagnostics.AddError("Invalid team_id in import ID", err.Error())
+		resp.Diagnostics.AddError("Invalid team_id in import ID", fmt.Sprintf("Could not resolve team %q by name or numeric ID", parts[0]))
 		return
 	}
 	userID, err := strconv.Atoi(parts[1])
 	if err != nil {
-		resp.Diagnostics.AddError("Invalid user_id in import ID", err.Error())
+		resp.Diagnostics.AddError("Invalid user_id in import ID", fmt.Sprintf("Could not resolve user %q by username or numeric ID", parts[1]))
 		return
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), types.StringValue(req.ID))...)

@@ -24,6 +24,7 @@ type CaptchaSettings struct {
 type CaptchaKey struct {
 	ID        string                 `json:"id"`
 	SiteKey   string                 `json:"site_key"`
+	Secret    string                 `json:"secret,omitempty"` // returned only on create/rotate
 	Provider  string                 `json:"provider"`
 	Config    map[string]interface{} `json:"config"`
 	CreatedAt time.Time              `json:"created_at"`

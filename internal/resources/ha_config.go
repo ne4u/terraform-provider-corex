@@ -3,6 +3,7 @@ package resources
 import (
 	"context"
 
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -42,19 +43,19 @@ type keepalivedModel struct {
 }
 
 type haConfigModel struct {
-	ID                    types.String          `tfsdk:"id"`
-	HaEnabled             types.Bool            `tfsdk:"ha_enabled"`
-	SwarmMode             types.Bool            `tfsdk:"swarm_mode"`
-	HaTopology            types.String          `tfsdk:"ha_topology"`
-	HaproxyHaReplicas     types.Int64           `tfsdk:"haproxy_ha_replicas"`
-	ValkeyHaReplicas      types.Int64           `tfsdk:"valkey_ha_replicas"`
-	CorazaHaReplicas      types.Int64           `tfsdk:"coraza_ha_replicas"`
+	ID                    types.String           `tfsdk:"id"`
+	HaEnabled             types.Bool             `tfsdk:"ha_enabled"`
+	SwarmMode             types.Bool             `tfsdk:"swarm_mode"`
+	HaTopology            types.String           `tfsdk:"ha_topology"`
+	HaproxyHaReplicas     types.Int64            `tfsdk:"haproxy_ha_replicas"`
+	ValkeyHaReplicas      types.Int64            `tfsdk:"valkey_ha_replicas"`
+	CorazaHaReplicas      types.Int64            `tfsdk:"coraza_ha_replicas"`
 	HaproxyInstances      []haproxyInstanceModel `tfsdk:"haproxy_instances"`
-	HaproxyPeerPort       types.Int64           `tfsdk:"haproxy_peer_port"`
-	Keepalived            *keepalivedModel      `tfsdk:"keepalived"`
-	ValkeySentinelEnabled types.Bool            `tfsdk:"valkey_sentinel_enabled"`
-	ValkeySentinelHosts   types.List            `tfsdk:"valkey_sentinel_hosts"`
-	ValkeySentinelService types.String          `tfsdk:"valkey_sentinel_service"`
+	HaproxyPeerPort       types.Int64            `tfsdk:"haproxy_peer_port"`
+	Keepalived            *keepalivedModel       `tfsdk:"keepalived"`
+	ValkeySentinelEnabled types.Bool             `tfsdk:"valkey_sentinel_enabled"`
+	ValkeySentinelHosts   types.List             `tfsdk:"valkey_sentinel_hosts"`
+	ValkeySentinelService types.String           `tfsdk:"valkey_sentinel_service"`
 }
 
 func (r *HaConfigResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -183,6 +184,11 @@ func (r *HaConfigResource) Update(ctx context.Context, req resource.UpdateReques
 func (r *HaConfigResource) Delete(ctx context.Context, _ resource.DeleteRequest, _ *resource.DeleteResponse) {
 	// Singleton: delete is a no-op.
 	_ = ctx
+}
+
+func (r *HaConfigResource) ImportState(ctx context.Context, _ resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	// Singleton: any import ID is accepted; the fixed identifier is set on Read.
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), types.StringValue(haConfigID))...)
 }
 
 func (m *haConfigModel) toAPI(ctx context.Context) *client.HaConfig {

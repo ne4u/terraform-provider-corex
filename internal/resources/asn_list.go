@@ -27,9 +27,10 @@ func NewAsnListResource() resource.Resource {
 
 // asnListModel maps the Terraform schema to the API model.
 type asnListModel struct {
-	ID          types.Int64  `tfsdk:"id"`
-	Name        types.String `tfsdk:"name"`
-	Description types.String `tfsdk:"description"`
+	ID          types.Int64             `tfsdk:"id"`
+	Name        types.String            `tfsdk:"name"`
+	Description types.String            `tfsdk:"description"`
+	Entries     []securityListEntryModel `tfsdk:"entries"`
 }
 
 func (r *AsnListResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -43,6 +44,17 @@ func (r *AsnListResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"id":          idAttr(),
 			"name":        stringAttr("List name.", true),
 			"description": stringAttr("Optional description.", false),
+			"entries": schema.ListNestedAttribute{
+				Description: "Inline entries for this list. When set, replaces all existing entries.",
+				Optional:    true,
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"id":    idAttr(),
+						"value": stringAttr("Entry value.", true),
+						"note":  stringAttr("Optional note.", false),
+					},
+				},
+			},
 		},
 	}
 }
@@ -159,6 +171,17 @@ func (m *asnListModel) toAPI() *client.SecurityList {
 	if !m.Description.IsNull() {
 		l.Description = stringPtr(m.Description.ValueString())
 	}
+	if len(m.Entries) > 0 {
+		entries := make([]client.SecurityListEntry, 0, len(m.Entries))
+		for _, e := range m.Entries {
+			entry := client.SecurityListEntry{Value: e.Value.ValueString()}
+			if !e.Note.IsNull() {
+				entry.Note = stringPtr(e.Note.ValueString())
+			}
+			entries = append(entries, entry)
+		}
+		l.Entries = entries
+	}
 	return l
 }
 
@@ -168,5 +191,19 @@ func (m *asnListModel) fromAPI(l *client.SecurityList) {
 	m.Name = types.StringValue(l.Name)
 	if l.Description != nil {
 		m.Description = types.StringValue(*l.Description)
+	}
+	if len(l.Entries) > 0 {
+		entries := make([]securityListEntryModel, 0, len(l.Entries))
+		for _, e := range l.Entries {
+			em := securityListEntryModel{
+				ID:    types.Int64Value(int64(e.ID)),
+				Value: types.StringValue(e.Value),
+			}
+			if e.Note != nil {
+				em.Note = types.StringValue(*e.Note)
+			}
+			entries = append(entries, em)
+		}
+		m.Entries = entries
 	}
 }

@@ -149,10 +149,24 @@ func (r *CacheConfigResource) Delete(ctx context.Context, req resource.DeleteReq
 }
 
 func (r *CacheConfigResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	// Cache config is keyed by backend_id; import by backend_id.
+	// Cache config is keyed by backend_id. Try name-based import first:
+	// list all backends, find the one matching the import ID as a name,
+	// then use its ID as the backend_id. Fall back to numeric backend_id.
+	backends, err := r.cli.ListBackends(ctx)
+	if err == nil {
+		for _, b := range backends {
+			if b.Name == req.ID {
+				resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), types.Int64Value(int64(b.ID)))...)
+				resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("backend_id"), types.Int64Value(int64(b.ID)))...)
+				return
+			}
+		}
+	}
+
+	// Fall back to numeric backend_id.
 	id, err := strconv.Atoi(req.ID)
 	if err != nil {
-		resp.Diagnostics.AddError("Invalid import ID", "Expected a numeric backend ID")
+		resp.Diagnostics.AddError("Invalid import ID", "Expected a backend name or numeric backend ID")
 		return
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), types.Int64Value(int64(id)))...)
@@ -162,16 +176,16 @@ func (r *CacheConfigResource) ImportState(ctx context.Context, req resource.Impo
 // toAPI converts the Terraform model to the API model.
 func (m *cacheConfigModel) toAPI(ctx context.Context) *client.CacheConfig {
 	return &client.CacheConfig{
-		BackendID:           int(m.BackendID.ValueInt64()),
-		HaproxyEnabled:      m.HaproxyEnabled.ValueBool(),
-		HaproxyCacheSize:    int(m.HaproxyCacheSize.ValueInt64()),
-		HaproxyCacheMaxAge:  int(m.HaproxyCacheMaxAge.ValueInt64()),
-		HaproxyCacheVary:    stringListToSlice(ctx, m.HaproxyCacheVary),
-		DiskCacheEnabled:    m.DiskCacheEnabled.ValueBool(),
-		DiskCachePath:       m.DiskCachePath.ValueString(),
-		DiskCacheMaxSize:    int(m.DiskCacheMaxSize.ValueInt64()),
-		DiskCacheMaxAge:     int(m.DiskCacheMaxAge.ValueInt64()),
-		RFC7234Compliance:   m.RFC7234Compliance.ValueBool(),
+		BackendID:          int(m.BackendID.ValueInt64()),
+		HaproxyEnabled:     m.HaproxyEnabled.ValueBool(),
+		HaproxyCacheSize:   int(m.HaproxyCacheSize.ValueInt64()),
+		HaproxyCacheMaxAge: int(m.HaproxyCacheMaxAge.ValueInt64()),
+		HaproxyCacheVary:   stringListToSlice(ctx, m.HaproxyCacheVary),
+		DiskCacheEnabled:   m.DiskCacheEnabled.ValueBool(),
+		DiskCachePath:      m.DiskCachePath.ValueString(),
+		DiskCacheMaxSize:   int(m.DiskCacheMaxSize.ValueInt64()),
+		DiskCacheMaxAge:    int(m.DiskCacheMaxAge.ValueInt64()),
+		RFC7234Compliance:  m.RFC7234Compliance.ValueBool(),
 	}
 }
 

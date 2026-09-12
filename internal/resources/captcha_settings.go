@@ -3,6 +3,7 @@ package resources
 import (
 	"context"
 
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -135,6 +136,11 @@ func (r *CaptchaSettingsResource) Update(ctx context.Context, req resource.Updat
 func (r *CaptchaSettingsResource) Delete(ctx context.Context, _ resource.DeleteRequest, _ *resource.DeleteResponse) {
 	// Singleton: delete is a no-op.
 	_ = ctx
+}
+
+func (r *CaptchaSettingsResource) ImportState(ctx context.Context, _ resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	// Singleton: any import ID is accepted; the fixed identifier is set on Read.
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), types.StringValue(captchaSettingsID))...)
 }
 
 func (m *captchaSettingsModel) toAPI() *client.CaptchaSettings {

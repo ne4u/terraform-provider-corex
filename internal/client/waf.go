@@ -8,48 +8,48 @@ import (
 
 // WafRule represents a coreX WAF rule.
 type WafRule struct {
-	ID                        int       `json:"id"`
-	ListenerID                int       `json:"listener_id"`
-	BackendID                 int       `json:"backend_id"`
-	Name                      string    `json:"name"`
-	Enabled                   bool      `json:"enabled"`
-	RuleSet                   string    `json:"rule_set"`
-	RuleSetVersion            string    `json:"rule_set_version"`
-	RuleSetURL                string    `json:"rule_set_url"`
-	RuleSetSHA256             string    `json:"rule_set_sha256"`
-	RuleSetAutoUpdate         bool      `json:"rule_set_auto_update"`
-	RuleSetUpdateIntervalHours int      `json:"rule_set_update_interval_hours"`
-	Engine                    string    `json:"engine"`
-	ParanoiaLevel             int       `json:"paranoia_level"`
-	InboundAnomalyThreshold   int       `json:"inbound_anomaly_threshold"`
-	OutboundAnomalyThreshold  int       `json:"outbound_anomaly_threshold"`
-	Action                    string    `json:"action"`
-	RedirectURL               string    `json:"redirect_url"`
-	StatusCode                int       `json:"status_code"`
-	PathPattern               string    `json:"path_pattern"`
-	HTTPMethods               []string  `json:"http_methods"`
-	FailOpen                  bool      `json:"fail_open"`
-	SiemIntegrationID         *int      `json:"siem_integration_id"`
-	CreatedAt                 time.Time `json:"created_at"`
-	UpdatedAt                 time.Time `json:"updated_at"`
+	ID                         int       `json:"id"`
+	ListenerID                 int       `json:"listener_id"`
+	BackendID                  int       `json:"backend_id"`
+	Name                       string    `json:"name"`
+	Enabled                    bool      `json:"enabled"`
+	RuleSet                    string    `json:"rule_set"`
+	RuleSetVersion             string    `json:"rule_set_version"`
+	RuleSetURL                 string    `json:"rule_set_url"`
+	RuleSetSHA256              string    `json:"rule_set_sha256"`
+	RuleSetAutoUpdate          bool      `json:"rule_set_auto_update"`
+	RuleSetUpdateIntervalHours int       `json:"rule_set_update_interval_hours"`
+	Engine                     string    `json:"engine"`
+	ParanoiaLevel              int       `json:"paranoia_level"`
+	InboundAnomalyThreshold    int       `json:"inbound_anomaly_threshold"`
+	OutboundAnomalyThreshold   int       `json:"outbound_anomaly_threshold"`
+	Action                     string    `json:"action"`
+	RedirectURL                string    `json:"redirect_url"`
+	StatusCode                 int       `json:"status_code"`
+	PathPattern                string    `json:"path_pattern"`
+	HTTPMethods                []string  `json:"http_methods"`
+	FailOpen                   bool      `json:"fail_open"`
+	SiemIntegrationID          *int      `json:"siem_integration_id"`
+	CreatedAt                  time.Time `json:"created_at"`
+	UpdatedAt                  time.Time `json:"updated_at"`
 }
 
 // WafException represents a coreX WAF exception.
 type WafException struct {
-	ID         int       `json:"id"`
-	WafRuleID  int       `json:"waf_rule_id"`
-	Name       string    `json:"name"`
-	RuleID     *string   `json:"rule_id"`
-	RuleTag    *string   `json:"rule_tag"`
-	RuleMsg    *string   `json:"rule_msg"`
-	Zone       string    `json:"zone"`
-	Variable   *string   `json:"variable"`
-	Matcher    string    `json:"matcher"`
-	Value      string    `json:"value"`
-	Description string   `json:"description"`
-	Action     string    `json:"action"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	ID          int       `json:"id"`
+	WafRuleID   *int      `json:"waf_rule_id"`
+	Name        string    `json:"name"`
+	RuleID      *string   `json:"rule_id"`
+	RuleTag     *string   `json:"rule_tag"`
+	RuleMsg     *string   `json:"rule_msg"`
+	Zone        string    `json:"zone"`
+	Variable    *string   `json:"variable"`
+	Matcher     string    `json:"matcher"`
+	Value       string    `json:"value"`
+	Description string    `json:"description"`
+	Action      string    `json:"action"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 // --- WafRule CRUD ---

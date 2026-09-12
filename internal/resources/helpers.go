@@ -82,6 +82,15 @@ func stringAttrSensitive(desc string, req bool) schema.StringAttribute {
 	return a
 }
 
+// stringAttrSensitiveComputed creates a sensitive, computed schema.StringAttribute.
+func stringAttrSensitiveComputed(desc string) schema.StringAttribute {
+	return schema.StringAttribute{
+		Description: desc,
+		Sensitive:   true,
+		Computed:    true,
+	}
+}
+
 // boolAttr creates a schema.BoolAttribute with optional description.
 func boolAttr(desc string, req bool) schema.BoolAttribute {
 	a := schema.BoolAttribute{Description: desc}
