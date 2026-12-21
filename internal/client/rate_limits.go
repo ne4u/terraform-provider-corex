@@ -19,6 +19,8 @@ type RateLimit struct {
 	DurationSeconds int      `json:"duration_seconds"`
 	Expression     string    `json:"expression"`
 	RateKey        string    `json:"rate_key"`
+	Consistency    *string   `json:"consistency,omitempty"`
+	Algorithm      *string   `json:"algorithm,omitempty"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
 }

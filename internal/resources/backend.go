@@ -50,7 +50,19 @@ type backendModel struct {
 	RestoreClientIP         types.Bool   `tfsdk:"restore_client_ip"`
 	ClientIPHeader          types.String `tfsdk:"client_ip_header"`
 	HaproxyOptions          types.List   `tfsdk:"haproxy_options"`
+	HstsEnabled             types.Bool   `tfsdk:"hsts_enabled"`
+	HstsMaxAge              types.Int64  `tfsdk:"hsts_max_age"`
+	HstsIncludeSubdomains   types.Bool   `tfsdk:"hsts_include_subdomains"`
+	HstsPreload             types.Bool   `tfsdk:"hsts_preload"`
 }
+
+// HSTS defaults applied by the API when a field is omitted.
+const (
+	backendHstsEnabledDefault           = true
+	backendHstsMaxAgeDefault            = int64(31536000)
+	backendHstsIncludeSubdomainsDefault = true
+	backendHstsPreloadDefault           = false
+)
 
 func (r *BackendResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_backend"
@@ -73,6 +85,10 @@ func (r *BackendResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"health_check_uri":      stringAttr("Health check URI.", false),
 			"health_check_method":   stringAttr("Health check HTTP method.", false),
 			"retries":               intAttr("Number of retries on connection failure.", false),
+			"hsts_enabled":            boolAttr("Enable HSTS for this site.", false),
+			"hsts_max_age":            intAttr("HSTS max age in seconds.", false),
+			"hsts_include_subdomains": boolAttr("HSTS include subdomains.", false),
+			"hsts_preload":            boolAttr("HSTS preload.", false),
 			"redispatch":            boolAttr("Enable redispatch to another server on failure.", false),
 			"stick_table":           boolAttr("Enable stick table.", false),
 			"stick_table_size":      stringAttr("Stick table size.", false),
@@ -237,6 +253,10 @@ func (m *backendModel) toAPI() *client.Backend {
 	if !m.HostHeader.IsNull() {
 		b.HostHeader = stringPtr(m.HostHeader.ValueString())
 	}
+	b.HstsEnabled = boolOrDefault(m.HstsEnabled, backendHstsEnabledDefault)
+	b.HstsMaxAge = int64OrDefault(m.HstsMaxAge, backendHstsMaxAgeDefault)
+	b.HstsIncludeSubdomains = boolOrDefault(m.HstsIncludeSubdomains, backendHstsIncludeSubdomainsDefault)
+	b.HstsPreload = boolOrDefault(m.HstsPreload, backendHstsPreloadDefault)
 	// HaproxyOptions would be parsed from the nested list here.
 	return b
 }
@@ -273,4 +293,8 @@ func (m *backendModel) fromAPI(b *client.Backend) {
 	}
 	m.RestoreClientIP = types.BoolValue(b.RestoreClientIP)
 	m.ClientIPHeader = types.StringValue(b.ClientIPHeader)
+	m.HstsEnabled = readBoolDefault(m.HstsEnabled, b.HstsEnabled, backendHstsEnabledDefault)
+	m.HstsMaxAge = readInt64Default(m.HstsMaxAge, b.HstsMaxAge, backendHstsMaxAgeDefault)
+	m.HstsIncludeSubdomains = readBoolDefault(m.HstsIncludeSubdomains, b.HstsIncludeSubdomains, backendHstsIncludeSubdomainsDefault)
+	m.HstsPreload = readBoolDefault(m.HstsPreload, b.HstsPreload, backendHstsPreloadDefault)
 }

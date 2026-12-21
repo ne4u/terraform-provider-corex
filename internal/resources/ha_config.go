@@ -49,6 +49,7 @@ type haConfigModel struct {
 	HaTopology            types.String           `tfsdk:"ha_topology"`
 	HaproxyHaReplicas     types.Int64            `tfsdk:"haproxy_ha_replicas"`
 	ValkeyHaReplicas      types.Int64            `tfsdk:"valkey_ha_replicas"`
+	AgentHaReplicas       types.Int64            `tfsdk:"agent_ha_replicas"`
 	CorazaHaReplicas      types.Int64            `tfsdk:"coraza_ha_replicas"`
 	HaproxyInstances      []haproxyInstanceModel `tfsdk:"haproxy_instances"`
 	HaproxyPeerPort       types.Int64            `tfsdk:"haproxy_peer_port"`
@@ -75,7 +76,12 @@ func (r *HaConfigResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			"ha_topology":         stringAttr("HA topology (single, active-passive, active-active).", false),
 			"haproxy_ha_replicas": intAttr("Number of HAProxy HA replicas.", false),
 			"valkey_ha_replicas":  intAttr("Number of Valkey HA replicas.", false),
-			"coraza_ha_replicas":  intAttr("Number of Coraza HA replicas.", false),
+			"agent_ha_replicas":   intAttr("Number of policy-agent HA replicas.", false),
+			"coraza_ha_replicas": schema.Int64Attribute{
+				Description:        "Deprecated alias for agent_ha_replicas (legacy coraza-spoa naming). Prefer agent_ha_replicas.",
+				Optional:           true,
+				DeprecationMessage: "Use agent_ha_replicas instead.",
+			},
 			"haproxy_instances": schema.ListNestedAttribute{
 				Description: "HAProxy instances with Data Plane API endpoints.",
 				Optional:    true,
@@ -198,11 +204,23 @@ func (m *haConfigModel) toAPI(ctx context.Context) *client.HaConfig {
 		HaTopology:            m.HaTopology.ValueString(),
 		HaproxyHaReplicas:     int(m.HaproxyHaReplicas.ValueInt64()),
 		ValkeyHaReplicas:      int(m.ValkeyHaReplicas.ValueInt64()),
-		CorazaHaReplicas:      int(m.CorazaHaReplicas.ValueInt64()),
 		HaproxyPeerPort:       int(m.HaproxyPeerPort.ValueInt64()),
 		ValkeySentinelEnabled: m.ValkeySentinelEnabled.ValueBool(),
 		ValkeySentinelHosts:   stringListToSlice(ctx, m.ValkeySentinelHosts),
 		ValkeySentinelService: m.ValkeySentinelService.ValueString(),
+	}
+	// The two TF attributes configure the same setting; agent_ha_replicas wins
+	// when both are set. Both JSON keys are sent so older coreX Manager
+	// backends (coraza_ha_replicas only) and newer ones (agent_ha_replicas)
+	// both apply it.
+	replicas := m.AgentHaReplicas
+	if replicas.IsNull() {
+		replicas = m.CorazaHaReplicas
+	}
+	if !replicas.IsNull() {
+		n := int(replicas.ValueInt64())
+		cfg.AgentHaReplicas = &n
+		cfg.CorazaHaReplicas = &n
 	}
 	instances := make([]client.HaproxyInstance, 0, len(m.HaproxyInstances))
 	for _, i := range m.HaproxyInstances {
@@ -246,7 +264,16 @@ func (m *haConfigModel) fromAPI(ctx context.Context, cfg *client.HaConfig) {
 	m.HaTopology = types.StringValue(cfg.HaTopology)
 	m.HaproxyHaReplicas = types.Int64Value(int64(cfg.HaproxyHaReplicas))
 	m.ValkeyHaReplicas = types.Int64Value(int64(cfg.ValkeyHaReplicas))
-	m.CorazaHaReplicas = types.Int64Value(int64(cfg.CorazaHaReplicas))
+	// Only populate the attribute(s) already in state — setting an Optional
+	// attribute the user never configured produces a perpetual diff.
+	if v, ok := cfg.AgentReplicas(); ok {
+		if !m.AgentHaReplicas.IsNull() {
+			m.AgentHaReplicas = types.Int64Value(int64(v))
+		}
+		if !m.CorazaHaReplicas.IsNull() {
+			m.CorazaHaReplicas = types.Int64Value(int64(v))
+		}
+	}
 	m.HaproxyPeerPort = types.Int64Value(int64(cfg.HaproxyPeerPort))
 
 	instances := make([]haproxyInstanceModel, 0, len(cfg.HaproxyInstances))

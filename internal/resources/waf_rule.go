@@ -48,8 +48,28 @@ type wafRuleModel struct {
 	PathPattern                types.String `tfsdk:"path_pattern"`
 	HTTPMethods                types.List   `tfsdk:"http_methods"`
 	FailOpen                   types.Bool   `tfsdk:"fail_open"`
-	SiemIntegrationID          types.Int64  `tfsdk:"siem_integration_id"`
+	RateEnabled                types.Bool   `tfsdk:"rate_enabled"`
+	RateEvents                 types.Int64  `tfsdk:"rate_events"`
+	RateWindowSeconds          types.Int64  `tfsdk:"rate_window_seconds"`
+	RateKey                    types.String `tfsdk:"rate_key"`
+	RateHeader                 types.String `tfsdk:"rate_header"`
+	RateAction                 types.String `tfsdk:"rate_action"`
+	RateDurationSeconds        types.Int64  `tfsdk:"rate_duration_seconds"`
+	RateConsistency            types.String `tfsdk:"rate_consistency"`
+	RateAlgorithm              types.String `tfsdk:"rate_algorithm"`
 }
+
+// WAF-event rate limiting defaults applied by the API when a field is omitted.
+const (
+	wafRateEnabledDefault         = false
+	wafRateEventsDefault          = int64(100)
+	wafRateWindowSecondsDefault   = int64(60)
+	wafRateKeyDefault             = "src"
+	wafRateActionDefault          = "block"
+	wafRateDurationSecondsDefault = int64(0)
+	wafRateConsistencyDefault     = "strict"
+	wafRateAlgorithmDefault       = "sliding"
+)
 
 func (r *WafRuleResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_waf_rule"
@@ -59,28 +79,36 @@ func (r *WafRuleResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 	resp.Schema = schema.Schema{
 		Description: "Manages a WAF rule in coreX Manager.",
 		Attributes: map[string]schema.Attribute{
-			"id":                          idAttr(),
-			"listener_id":                 intAttr("Listener ID the WAF rule is attached to.", false),
-			"backend_id":                  intAttr("Backend ID the WAF rule is attached to.", false),
-			"name":                        stringAttr("WAF rule name.", true),
-			"enabled":                     boolAttr("Whether the WAF rule is enabled.", false),
-			"rule_set":                    stringAttr("Rule set name.", false),
-			"rule_set_version":            stringAttr("Rule set version.", false),
-			"rule_set_url":                stringAttr("Rule set download URL.", false),
-			"rule_set_sha256":             stringAttr("Rule set SHA256 checksum.", false),
-			"rule_set_auto_update":        boolAttr("Enable automatic rule set updates.", false),
+			"id":                             idAttr(),
+			"listener_id":                    intAttr("Listener ID the WAF rule is attached to.", false),
+			"backend_id":                     intAttr("Backend ID the WAF rule is attached to.", false),
+			"name":                           stringAttr("WAF rule name.", true),
+			"enabled":                        boolAttr("Whether the WAF rule is enabled.", false),
+			"rule_set":                       stringAttr("Rule set name.", false),
+			"rule_set_version":               stringAttr("Rule set version.", false),
+			"rule_set_url":                   stringAttr("Rule set download URL.", false),
+			"rule_set_sha256":                stringAttr("Rule set SHA256 checksum.", false),
+			"rule_set_auto_update":           boolAttr("Enable automatic rule set updates.", false),
 			"rule_set_update_interval_hours": intAttr("Auto-update interval in hours.", false),
-			"engine":                      stringAttr("WAF engine (modsecurity/coraza).", false),
-			"paranoia_level":              intAttr("Paranoia level (1-4).", false),
-			"inbound_anomaly_threshold":   intAttr("Inbound anomaly score threshold.", false),
-			"outbound_anomaly_threshold":  intAttr("Outbound anomaly score threshold.", false),
-			"action":                      stringAttr("Action on rule match.", false),
-			"redirect_url":                stringAttr("Redirect URL for redirect action.", false),
-			"status_code":                 intAttr("HTTP status code for deny action.", false),
-			"path_pattern":                stringAttr("Path pattern to match.", false),
-			"http_methods":                listAttr("HTTP methods to inspect.", false),
-			"fail_open":                   boolAttr("Fail open if WAF engine is unavailable.", false),
-			"siem_integration_id":         intAttr("SIEM integration ID.", false),
+			"engine":                         stringAttr("WAF engine mode (On/Off/DetectionOnly).", false),
+			"paranoia_level":                 intAttr("Paranoia level (1-4).", false),
+			"inbound_anomaly_threshold":      intAttr("Inbound anomaly score threshold.", false),
+			"outbound_anomaly_threshold":     intAttr("Outbound anomaly score threshold.", false),
+			"action":                         stringAttr("Action on rule match.", false),
+			"redirect_url":                   stringAttr("Redirect URL for redirect action.", false),
+			"status_code":                    intAttr("HTTP status code for deny action.", false),
+			"path_pattern":                   stringAttr("Path pattern to match.", false),
+			"http_methods":                   listAttr("HTTP methods to inspect.", false),
+			"fail_open":                      boolAttr("Fail open if WAF engine is unavailable.", false),
+			"rate_enabled":                   boolAttr("Enable WAF-event rate limiting.", false),
+			"rate_events":                    intAttr("Number of WAF events allowed in the window.", false),
+			"rate_window_seconds":            intAttr("WAF rate limit window in seconds.", false),
+			"rate_key":                       stringAttr("WAF rate limiting key.", false),
+			"rate_header":                    stringAttr("Header used when the WAF rate key is header or user_id.", false),
+			"rate_action":                    stringAttr("Action when the WAF rate limit trips.", false),
+			"rate_duration_seconds":          intAttr("Post-trip block duration in seconds.", false),
+			"rate_consistency":               stringAttr("HA WAF rate counter consistency mode (strict/local).", false),
+			"rate_algorithm":                 stringAttr("WAF rate limiting algorithm (sliding/gcra).", false),
 		},
 	}
 }
@@ -194,29 +222,35 @@ func (r *WafRuleResource) ImportState(ctx context.Context, req resource.ImportSt
 // toAPI converts the Terraform model to the API model.
 func (m *wafRuleModel) toAPI(ctx context.Context) *client.WafRule {
 	w := &client.WafRule{
-		ListenerID:                int(m.ListenerID.ValueInt64()),
-		BackendID:                 int(m.BackendID.ValueInt64()),
-		Name:                      m.Name.ValueString(),
-		Enabled:                   m.Enabled.ValueBool(),
-		RuleSet:                   m.RuleSet.ValueString(),
-		RuleSetVersion:            m.RuleSetVersion.ValueString(),
-		RuleSetURL:                m.RuleSetURL.ValueString(),
-		RuleSetSHA256:             m.RuleSetSHA256.ValueString(),
-		RuleSetAutoUpdate:         m.RuleSetAutoUpdate.ValueBool(),
+		ListenerID:                 int(m.ListenerID.ValueInt64()),
+		BackendID:                  int(m.BackendID.ValueInt64()),
+		Name:                       m.Name.ValueString(),
+		Enabled:                    m.Enabled.ValueBool(),
+		RuleSet:                    m.RuleSet.ValueString(),
+		RuleSetVersion:             m.RuleSetVersion.ValueString(),
+		RuleSetURL:                 m.RuleSetURL.ValueString(),
+		RuleSetSHA256:              m.RuleSetSHA256.ValueString(),
+		RuleSetAutoUpdate:          m.RuleSetAutoUpdate.ValueBool(),
 		RuleSetUpdateIntervalHours: int(m.RuleSetUpdateIntervalHours.ValueInt64()),
-		Engine:                    m.Engine.ValueString(),
-		ParanoiaLevel:             int(m.ParanoiaLevel.ValueInt64()),
-		InboundAnomalyThreshold:   int(m.InboundAnomalyThreshold.ValueInt64()),
-		OutboundAnomalyThreshold:  int(m.OutboundAnomalyThreshold.ValueInt64()),
-		Action:                    m.Action.ValueString(),
-		RedirectURL:               m.RedirectURL.ValueString(),
-		StatusCode:                int(m.StatusCode.ValueInt64()),
-		PathPattern:               m.PathPattern.ValueString(),
-		HTTPMethods:               stringListToSlice(ctx, m.HTTPMethods),
-		FailOpen:                  m.FailOpen.ValueBool(),
-	}
-	if !m.SiemIntegrationID.IsNull() {
-		w.SiemIntegrationID = intPtr(int(m.SiemIntegrationID.ValueInt64()))
+		Engine:                     m.Engine.ValueString(),
+		ParanoiaLevel:              int(m.ParanoiaLevel.ValueInt64()),
+		InboundAnomalyThreshold:    int(m.InboundAnomalyThreshold.ValueInt64()),
+		OutboundAnomalyThreshold:   int(m.OutboundAnomalyThreshold.ValueInt64()),
+		Action:                     m.Action.ValueString(),
+		RedirectURL:                m.RedirectURL.ValueString(),
+		StatusCode:                 int(m.StatusCode.ValueInt64()),
+		PathPattern:                m.PathPattern.ValueString(),
+		HTTPMethods:                stringListToSlice(ctx, m.HTTPMethods),
+		FailOpen:                   m.FailOpen.ValueBool(),
+		RateEnabled:                boolOrDefault(m.RateEnabled, wafRateEnabledDefault),
+		RateEvents:                 int64OrDefault(m.RateEvents, wafRateEventsDefault),
+		RateWindowSeconds:          int64OrDefault(m.RateWindowSeconds, wafRateWindowSecondsDefault),
+		RateKey:                    stringOrDefault(m.RateKey, wafRateKeyDefault),
+		RateHeader:                 stringOrNil(m.RateHeader),
+		RateAction:                 stringOrDefault(m.RateAction, wafRateActionDefault),
+		RateDurationSeconds:        int64OrDefault(m.RateDurationSeconds, wafRateDurationSecondsDefault),
+		RateConsistency:            stringOrDefault(m.RateConsistency, wafRateConsistencyDefault),
+		RateAlgorithm:              stringOrDefault(m.RateAlgorithm, wafRateAlgorithmDefault),
 	}
 	return w
 }
@@ -244,7 +278,13 @@ func (m *wafRuleModel) fromAPI(ctx context.Context, w *client.WafRule) {
 	m.PathPattern = types.StringValue(w.PathPattern)
 	m.HTTPMethods = sliceToStringList(ctx, w.HTTPMethods)
 	m.FailOpen = types.BoolValue(w.FailOpen)
-	if w.SiemIntegrationID != nil {
-		m.SiemIntegrationID = types.Int64Value(int64(*w.SiemIntegrationID))
-	}
+	m.RateEnabled = readBoolDefault(m.RateEnabled, w.RateEnabled, wafRateEnabledDefault)
+	m.RateEvents = readInt64Default(m.RateEvents, w.RateEvents, wafRateEventsDefault)
+	m.RateWindowSeconds = readInt64Default(m.RateWindowSeconds, w.RateWindowSeconds, wafRateWindowSecondsDefault)
+	m.RateKey = readStringDefault(m.RateKey, w.RateKey, wafRateKeyDefault)
+	m.RateHeader = readStringOrNil(w.RateHeader)
+	m.RateAction = readStringDefault(m.RateAction, w.RateAction, wafRateActionDefault)
+	m.RateDurationSeconds = readInt64Default(m.RateDurationSeconds, w.RateDurationSeconds, wafRateDurationSecondsDefault)
+	m.RateConsistency = readStringDefault(m.RateConsistency, w.RateConsistency, wafRateConsistencyDefault)
+	m.RateAlgorithm = readStringDefault(m.RateAlgorithm, w.RateAlgorithm, wafRateAlgorithmDefault)
 }

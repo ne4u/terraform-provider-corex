@@ -38,7 +38,15 @@ type rateLimitModel struct {
 	DurationSeconds types.Int64  `tfsdk:"duration_seconds"`
 	Expression      types.String `tfsdk:"expression"`
 	RateKey         types.String `tfsdk:"rate_key"`
+	Algorithm       types.String `tfsdk:"algorithm"`
+	Consistency     types.String `tfsdk:"consistency"`
 }
+
+// Defaults applied by the API when a field is omitted.
+const (
+	rateLimitAlgorithmDefault   = "sliding"
+	rateLimitConsistencyDefault = "strict"
+)
 
 func (r *RateLimitResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_rate_limit"
@@ -59,6 +67,8 @@ func (r *RateLimitResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"duration_seconds": intAttr("Duration of the action in seconds.", false),
 			"expression":       stringAttr("Match expression.", false),
 			"rate_key":         stringAttr("Rate key (source_ip/etc.).", false),
+			"algorithm":        stringAttr("Rate limiting algorithm (sliding/gcra).", false),
+			"consistency":      stringAttr("HA counter consistency mode (strict/local).", false),
 		},
 	}
 }
@@ -182,6 +192,8 @@ func (m *rateLimitModel) toAPI() *client.RateLimit {
 		DurationSeconds: int(m.DurationSeconds.ValueInt64()),
 		Expression:      m.Expression.ValueString(),
 		RateKey:         m.RateKey.ValueString(),
+		Algorithm:       stringOrDefault(m.Algorithm, rateLimitAlgorithmDefault),
+		Consistency:     stringOrDefault(m.Consistency, rateLimitConsistencyDefault),
 	}
 }
 
@@ -198,4 +210,6 @@ func (m *rateLimitModel) fromAPI(rl *client.RateLimit) {
 	m.DurationSeconds = types.Int64Value(int64(rl.DurationSeconds))
 	m.Expression = types.StringValue(rl.Expression)
 	m.RateKey = types.StringValue(rl.RateKey)
+	m.Algorithm = readStringDefault(m.Algorithm, rl.Algorithm, rateLimitAlgorithmDefault)
+	m.Consistency = readStringDefault(m.Consistency, rl.Consistency, rateLimitConsistencyDefault)
 }

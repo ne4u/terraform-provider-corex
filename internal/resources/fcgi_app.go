@@ -47,6 +47,12 @@ type fcgiParamModel struct {
 	Value types.String `tfsdk:"value"`
 }
 
+// API defaults for the deprecated HAProxy-only FastCGI fields.
+const (
+	fcgiMpxsConnsDefault = false
+	fcgiMaxReqsDefault   = int64(1)
+)
+
 func (r *FcgiAppResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_fcgi_app"
 }
@@ -62,8 +68,8 @@ func (r *FcgiAppResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"index":       stringAttr("Index file.", false),
 			"path_info":   stringAttr("PATH_INFO value.", false),
 			"keep_conn":   boolAttr("Keep FastCGI connections alive.", false),
-			"mpxs_conns":  boolAttr("Enable multiplexed connections.", false),
-			"max_reqs":    intAttr("Maximum requests per connection.", false),
+			"mpxs_conns":  boolAttr("Deprecated. Enable multiplexed connections — no Angie equivalent; new non-default writes are rejected.", false),
+			"max_reqs":    intAttr("Deprecated. Maximum requests per connection — no Angie equivalent; new non-default writes are rejected.", false),
 			"params": schema.ListNestedAttribute{
 				Description: "FastCGI parameters.",
 				Optional:    true,
@@ -193,8 +199,10 @@ func (m *fcgiAppModel) toAPI(ctx context.Context) *client.FcgiApp {
 		Index:       m.Index.ValueString(),
 		PathInfo:    m.PathInfo.ValueString(),
 		KeepConn:    m.KeepConn.ValueBool(),
-		MpxsConns:   m.MpxsConns.ValueBool(),
-		MaxReqs:     int(m.MaxReqs.ValueInt64()),
+		// Deprecated fields: send the API defaults when unset (the API rejects
+		// other new values, and max_reqs must be >= 1).
+		MpxsConns:   *boolOrDefault(m.MpxsConns, fcgiMpxsConnsDefault),
+		MaxReqs:     int(*int64OrDefault(m.MaxReqs, fcgiMaxReqsDefault)),
 		Params:      fcgiParamsToAPI(ctx, m.Params),
 	}
 }
@@ -208,8 +216,9 @@ func (m *fcgiAppModel) fromAPI(ctx context.Context, a *client.FcgiApp) {
 	m.Index = types.StringValue(a.Index)
 	m.PathInfo = types.StringValue(a.PathInfo)
 	m.KeepConn = types.BoolValue(a.KeepConn)
-	m.MpxsConns = types.BoolValue(a.MpxsConns)
-	m.MaxReqs = types.Int64Value(int64(a.MaxReqs))
+	mpxs, maxReqs := a.MpxsConns, int64(a.MaxReqs)
+	m.MpxsConns = readBoolDefault(m.MpxsConns, &mpxs, fcgiMpxsConnsDefault)
+	m.MaxReqs = readInt64Default(m.MaxReqs, &maxReqs, fcgiMaxReqsDefault)
 	m.Params = fcgiParamsFromAPI(ctx, a.Params)
 }
 

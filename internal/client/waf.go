@@ -29,7 +29,15 @@ type WafRule struct {
 	PathPattern                string    `json:"path_pattern"`
 	HTTPMethods                []string  `json:"http_methods"`
 	FailOpen                   bool      `json:"fail_open"`
-	SiemIntegrationID          *int      `json:"siem_integration_id"`
+	RateEnabled                *bool     `json:"rate_enabled,omitempty"`
+	RateEvents                 *int64    `json:"rate_events,omitempty"`
+	RateWindowSeconds          *int64    `json:"rate_window_seconds,omitempty"`
+	RateKey                    *string   `json:"rate_key,omitempty"`
+	RateHeader                 *string   `json:"rate_header"`
+	RateAction                 *string   `json:"rate_action,omitempty"`
+	RateDurationSeconds        *int64    `json:"rate_duration_seconds,omitempty"`
+	RateConsistency            *string   `json:"rate_consistency,omitempty"`
+	RateAlgorithm              *string   `json:"rate_algorithm,omitempty"`
 	CreatedAt                  time.Time `json:"created_at"`
 	UpdatedAt                  time.Time `json:"updated_at"`
 }

@@ -15,10 +15,6 @@ type CipherSuite struct {
 	TlsOptions           []string `json:"tls_options"`
 	MinTlsVersion        string   `json:"min_tls_version"`
 	QuantumSafe          bool     `json:"quantum_safe"`
-	HstsEnabled          bool     `json:"hsts_enabled"`
-	HstsMaxAge           int      `json:"hsts_max_age"`
-	HstsIncludeSubdomains bool     `json:"hsts_include_subdomains"`
-	HstsPreload          bool     `json:"hsts_preload"`
 	CreatedAt            time.Time `json:"created_at"`
 	UpdatedAt            time.Time `json:"updated_at"`
 }

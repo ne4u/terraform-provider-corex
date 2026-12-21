@@ -34,10 +34,6 @@ type cipherSuiteModel struct {
 	TlsOptions            types.List   `tfsdk:"tls_options"`
 	MinTlsVersion         types.String `tfsdk:"min_tls_version"`
 	QuantumSafe           types.Bool   `tfsdk:"quantum_safe"`
-	HstsEnabled           types.Bool   `tfsdk:"hsts_enabled"`
-	HstsMaxAge            types.Int64  `tfsdk:"hsts_max_age"`
-	HstsIncludeSubdomains types.Bool   `tfsdk:"hsts_include_subdomains"`
-	HstsPreload           types.Bool   `tfsdk:"hsts_preload"`
 }
 
 func (r *CipherSuiteResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -55,10 +51,6 @@ func (r *CipherSuiteResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"tls_options":              listAttr("Raw TLS options.", false),
 			"min_tls_version":          stringAttr("Minimum TLS version.", false),
 			"quantum_safe":             boolAttr("Enable quantum-safe ciphers.", false),
-			"hsts_enabled":             boolAttr("Enable HSTS.", false),
-			"hsts_max_age":             intAttr("HSTS max age in seconds.", false),
-			"hsts_include_subdomains":  boolAttr("HSTS include subdomains.", false),
-			"hsts_preload":             boolAttr("HSTS preload.", false),
 		},
 	}
 }
@@ -178,10 +170,6 @@ func (m *cipherSuiteModel) toAPI(ctx context.Context) *client.CipherSuite {
 		TlsOptions:            stringListToSlice(ctx, m.TlsOptions),
 		MinTlsVersion:         m.MinTlsVersion.ValueString(),
 		QuantumSafe:           m.QuantumSafe.ValueBool(),
-		HstsEnabled:           m.HstsEnabled.ValueBool(),
-		HstsMaxAge:            int(m.HstsMaxAge.ValueInt64()),
-		HstsIncludeSubdomains: m.HstsIncludeSubdomains.ValueBool(),
-		HstsPreload:           m.HstsPreload.ValueBool(),
 	}
 	return s
 }
@@ -195,8 +183,4 @@ func (m *cipherSuiteModel) fromAPI(ctx context.Context, s *client.CipherSuite) {
 	m.TlsOptions = sliceToStringList(ctx, s.TlsOptions)
 	m.MinTlsVersion = types.StringValue(s.MinTlsVersion)
 	m.QuantumSafe = types.BoolValue(s.QuantumSafe)
-	m.HstsEnabled = types.BoolValue(s.HstsEnabled)
-	m.HstsMaxAge = types.Int64Value(int64(s.HstsMaxAge))
-	m.HstsIncludeSubdomains = types.BoolValue(s.HstsIncludeSubdomains)
-	m.HstsPreload = types.BoolValue(s.HstsPreload)
 }

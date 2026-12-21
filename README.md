@@ -88,7 +88,7 @@ provider "corex" {
 - `corex_security_rule` — Expression-based security rule
 
 ### WAF
-- `corex_waf_rule` — WAF rule (Coraza/ModSecurity)
+- `corex_waf_rule` — WAF rule (ModSecurity/CRS)
 - `corex_waf_exception` — WAF rule exception
 
 ### Traffic
@@ -106,8 +106,8 @@ provider "corex" {
 - `corex_cache_rule` — Cache rule (child of cache config)
 
 ### Observability
-- `corex_log_destination` — Log destination (syslog/file)
-- `corex_logged_field` — Custom logged field
+- `corex_vector_sink` — Vector log sink (S3, Datadog, Elasticsearch, HTTP, Splunk, …)
+- `corex_vector_sources` — Vector log sources (singleton; sources follow enabled sinks)
 
 ### Management
 - `corex_user` — User account
@@ -198,6 +198,24 @@ The following imperative/action endpoints are not managed by Terraform (they don
 After every Create/Update/Delete on HAProxy control-plane resources (backends, listeners, WAF rules, etc.), the provider automatically calls `POST /config/apply` and polls the async task until completion. This ensures changes are immediately active in HAProxy.
 
 MCP Gateway resources do NOT trigger auto-apply — they auto-regenerate the gateway config bundle server-side.
+
+## Upgrading
+
+Changes that need configuration updates:
+
+- **HSTS moved from `corex_cipher_suite` to `corex_backend`.** coreX now sets
+  HSTS per site, so `hsts_enabled`, `hsts_max_age`, `hsts_include_subdomains`
+  and `hsts_preload` are backend attributes. Move them from cipher suites to
+  the backends they apply to.
+- **`corex_log_destination` and `corex_logged_field` were removed.** coreX
+  forwards logs through Vector now; use `corex_vector_sink`.
+- **`corex_vector_sources` doesn't change coreX.** A source is on exactly
+  when an enabled `corex_vector_sink` uses it. The resource warns when the
+  configured sources differ from that.
+
+Attributes added alongside these (`corex_rate_limit` `algorithm`/`consistency`,
+`corex_waf_rule` `rate_*`, backend HSTS) are optional. When left unset, the
+provider sends the coreX default and keeps them out of plans.
 
 ## Development
 

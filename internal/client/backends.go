@@ -37,6 +37,10 @@ type Backend struct {
 	HostHeader            *string                `json:"host_header"`
 	RestoreClientIP       bool                   `json:"restore_client_ip"`
 	ClientIPHeader        string                 `json:"client_ip_header"`
+	HstsEnabled           *bool                  `json:"hsts_enabled,omitempty"`
+	HstsMaxAge            *int64                 `json:"hsts_max_age,omitempty"`
+	HstsIncludeSubdomains *bool                  `json:"hsts_include_subdomains,omitempty"`
+	HstsPreload           *bool                  `json:"hsts_preload,omitempty"`
 	FcgiAppID             *int                   `json:"fcgi_app_id"`
 	Options               map[string]interface{} `json:"options"`
 	HaproxyOptions        []HaproxyOption        `json:"haproxy_options"`
