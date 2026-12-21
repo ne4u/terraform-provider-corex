@@ -148,46 +148,49 @@ func (r *McpTeamMemberResource) ImportState(ctx context.Context, req resource.Im
 		return
 	}
 
-	// Try name-based import: resolve team name and user username via API.
-	teams, teamErr := r.cli.ListMcpTeams(ctx)
-	users, userErr := r.cli.ListUsers(ctx)
-	if teamErr == nil && userErr == nil {
-		var teamID, userID int
-		teamFound, userFound := false, false
+	// Each part is resolved on its own. A numeric part is an ID, so an
+	// existing "{team_id}:{user_id}" import keeps meaning the same IDs even
+	// if a team or user happens to be named with digits; anything else is
+	// looked up by team name/slug or username.
+	teamID, err := strconv.Atoi(parts[0])
+	if err != nil {
+		teams, listErr := r.cli.ListMcpTeams(ctx)
+		if listErr != nil {
+			resp.Diagnostics.AddError("Failed to list MCP teams for import", listErr.Error())
+			return
+		}
+		found := false
 		for _, t := range teams {
 			if t.Name == parts[0] || t.Slug == parts[0] {
-				teamID = t.ID
-				teamFound = true
+				teamID, found = t.ID, true
 				break
 			}
 		}
-		for _, u := range users {
-			if u.Username == parts[1] {
-				userID = u.ID
-				userFound = true
-				break
-			}
-		}
-		if teamFound && userFound {
-			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), types.StringValue(req.ID))...)
-			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("team_id"), types.Int64Value(int64(teamID)))...)
-			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("user_id"), types.Int64Value(int64(userID)))...)
+		if !found {
+			resp.Diagnostics.AddError("MCP team not found", fmt.Sprintf("No team with name, slug or ID %q", parts[0]))
 			return
 		}
 	}
-
-	// Fall back to numeric "{team_id}:{user_id}".
-	teamID, err := strconv.Atoi(parts[0])
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid team_id in import ID", fmt.Sprintf("Could not resolve team %q by name or numeric ID", parts[0]))
-		return
-	}
 	userID, err := strconv.Atoi(parts[1])
 	if err != nil {
-		resp.Diagnostics.AddError("Invalid user_id in import ID", fmt.Sprintf("Could not resolve user %q by username or numeric ID", parts[1]))
-		return
+		users, listErr := r.cli.ListUsers(ctx)
+		if listErr != nil {
+			resp.Diagnostics.AddError("Failed to list users for import", listErr.Error())
+			return
+		}
+		found := false
+		for _, u := range users {
+			if u.Username == parts[1] {
+				userID, found = u.ID, true
+				break
+			}
+		}
+		if !found {
+			resp.Diagnostics.AddError("User not found", fmt.Sprintf("No user with username or ID %q", parts[1]))
+			return
+		}
 	}
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), types.StringValue(req.ID))...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), types.StringValue(fmt.Sprintf("%d:%d", teamID, userID)))...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("team_id"), types.Int64Value(int64(teamID)))...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("user_id"), types.Int64Value(int64(userID)))...)
 }
