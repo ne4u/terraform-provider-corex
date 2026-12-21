@@ -67,14 +67,16 @@ func (r *RequestHeaderResource) Create(ctx context.Context, req resource.CreateR
 	}
 
 	h := plan.toAPI(ctx)
-	result, err := r.cli.CreateRequestHeader(ctx, h)
+	result, err := r.cli.CreateRequestHeader(ctx, requestBody(&plan, h))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create request header", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -97,7 +99,7 @@ func (r *RequestHeaderResource) Read(ctx context.Context, req resource.ReadReque
 	}
 
 	state.fromAPI(ctx, h)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -110,14 +112,16 @@ func (r *RequestHeaderResource) Update(ctx context.Context, req resource.UpdateR
 	}
 
 	h := plan.toAPI(ctx)
-	result, err := r.cli.UpdateRequestHeader(ctx, int(plan.ID.ValueInt64()), h)
+	result, err := r.cli.UpdateRequestHeader(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, h))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update request header", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -130,7 +134,7 @@ func (r *RequestHeaderResource) Delete(ctx context.Context, req resource.DeleteR
 	}
 
 	err := r.cli.DeleteRequestHeader(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete request header", err.Error())
 		return
 	}

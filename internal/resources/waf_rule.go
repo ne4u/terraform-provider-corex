@@ -100,15 +100,15 @@ func (r *WafRuleResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"path_pattern":                   stringAttr("Path pattern to match.", false),
 			"http_methods":                   listAttr("HTTP methods to inspect.", false),
 			"fail_open":                      boolAttr("Fail open if WAF engine is unavailable.", false),
-			"rate_enabled":                   boolAttr("Enable WAF-event rate limiting.", false),
-			"rate_events":                    intAttr("Number of WAF events allowed in the window.", false),
-			"rate_window_seconds":            intAttr("WAF rate limit window in seconds.", false),
-			"rate_key":                       stringAttr("WAF rate limiting key.", false),
-			"rate_header":                    stringAttr("Header used when the WAF rate key is header or user_id.", false),
-			"rate_action":                    stringAttr("Action when the WAF rate limit trips.", false),
-			"rate_duration_seconds":          intAttr("Post-trip block duration in seconds.", false),
-			"rate_consistency":               stringAttr("HA WAF rate counter consistency mode (strict/local).", false),
-			"rate_algorithm":                 stringAttr("WAF rate limiting algorithm (sliding/gcra).", false),
+			"rate_enabled":                   boolAttrDefaulted("Enable WAF-event rate limiting."),
+			"rate_events":                    intAttrDefaulted("Number of WAF events allowed in the window."),
+			"rate_window_seconds":            intAttrDefaulted("WAF rate limit window in seconds."),
+			"rate_key":                       stringAttrDefaulted("WAF rate limiting key."),
+			"rate_header":                    stringAttrDefaulted("Header used when the WAF rate key is header or user_id."),
+			"rate_action":                    stringAttrDefaulted("Action when the WAF rate limit trips."),
+			"rate_duration_seconds":          intAttrDefaulted("Post-trip block duration in seconds."),
+			"rate_consistency":               stringAttrDefaulted("HA WAF rate counter consistency mode (strict/local)."),
+			"rate_algorithm":                 stringAttrDefaulted("WAF rate limiting algorithm (sliding/gcra)."),
 		},
 	}
 }
@@ -126,14 +126,16 @@ func (r *WafRuleResource) Create(ctx context.Context, req resource.CreateRequest
 	}
 
 	w := plan.toAPI(ctx)
-	result, err := r.cli.CreateWafRule(ctx, w)
+	result, err := r.cli.CreateWafRule(ctx, requestBody(&plan, w, "rate_enabled", "rate_events", "rate_window_seconds", "rate_key", "rate_header", "rate_action", "rate_duration_seconds", "rate_consistency", "rate_algorithm"))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create WAF rule", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -156,7 +158,7 @@ func (r *WafRuleResource) Read(ctx context.Context, req resource.ReadRequest, re
 	}
 
 	state.fromAPI(ctx, w)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -169,14 +171,16 @@ func (r *WafRuleResource) Update(ctx context.Context, req resource.UpdateRequest
 	}
 
 	w := plan.toAPI(ctx)
-	result, err := r.cli.UpdateWafRule(ctx, int(plan.ID.ValueInt64()), w)
+	result, err := r.cli.UpdateWafRule(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, w, "rate_enabled", "rate_events", "rate_window_seconds", "rate_key", "rate_header", "rate_action", "rate_duration_seconds", "rate_consistency", "rate_algorithm"))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update WAF rule", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -189,7 +193,7 @@ func (r *WafRuleResource) Delete(ctx context.Context, req resource.DeleteRequest
 	}
 
 	err := r.cli.DeleteWafRule(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete WAF rule", err.Error())
 		return
 	}

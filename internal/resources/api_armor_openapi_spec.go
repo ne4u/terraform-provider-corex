@@ -49,7 +49,7 @@ func (r *ApiArmorOpenApiSpecResource) Schema(_ context.Context, _ resource.Schem
 		Description: "Manages an API Armor OpenAPI spec in coreX Manager. No PUT endpoint exists, so changes force replacement.",
 		Attributes: map[string]schema.Attribute{
 			"id":   idAttr(),
-			"name": stringAttr("Spec name.", true),
+			"name": withReplace(stringAttr("Spec name.", true)),
 			"version": stringAttrComputed("Spec version (computed by the API)."),
 			"spec": schema.StringAttribute{
 				Description: "Raw OpenAPI spec text (JSON or YAML).",
@@ -57,16 +57,18 @@ func (r *ApiArmorOpenApiSpecResource) Schema(_ context.Context, _ resource.Schem
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"listener_ids": schema.ListAttribute{
-				Description:  "Listener IDs.",
-				Optional:     true,
-				ElementType:  types.Int64Type,
-				PlanModifiers: []planmodifier.List{listplanmodifier.RequiresReplace()},
+				Description:   "Listener IDs.",
+				Optional:      true,
+				Computed:      true,
+				ElementType:   types.Int64Type,
+				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown(), listplanmodifier.RequiresReplace()},
 			},
 			"backend_ids": schema.ListAttribute{
-				Description:  "Backend IDs.",
-				Optional:     true,
-				ElementType:  types.Int64Type,
-				PlanModifiers: []planmodifier.List{listplanmodifier.RequiresReplace()},
+				Description:   "Backend IDs.",
+				Optional:      true,
+				Computed:      true,
+				ElementType:   types.Int64Type,
+				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown(), listplanmodifier.RequiresReplace()},
 			},
 			"enabled":      boolAttrComputed("Whether the spec is enabled."),
 			"schema_count": intAttrComputed("Number of schemas extracted from the spec."),
@@ -87,14 +89,16 @@ func (r *ApiArmorOpenApiSpecResource) Create(ctx context.Context, req resource.C
 	}
 
 	s := plan.toAPI(ctx)
-	result, err := r.cli.CreateApiArmorOpenApiSpec(ctx, s)
+	result, err := r.cli.CreateApiArmorOpenApiSpec(ctx, requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create api armor openapi spec", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -117,7 +121,7 @@ func (r *ApiArmorOpenApiSpecResource) Read(ctx context.Context, req resource.Rea
 	}
 
 	state.fromAPI(ctx, s)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -130,7 +134,7 @@ func (r *ApiArmorOpenApiSpecResource) Update(ctx context.Context, req resource.U
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -143,7 +147,7 @@ func (r *ApiArmorOpenApiSpecResource) Delete(ctx context.Context, req resource.D
 	}
 
 	err := r.cli.DeleteApiArmorOpenApiSpec(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete api armor openapi spec", err.Error())
 		return
 	}

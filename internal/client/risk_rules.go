@@ -52,22 +52,22 @@ func (c *Client) GetRiskRuleset(ctx context.Context, id int) (*RiskRuleset, erro
 	return &rs, nil
 }
 
-func (c *Client) CreateRiskRuleset(ctx context.Context, rs *RiskRuleset) (*RiskRuleset, error) {
+func (c *Client) CreateRiskRuleset(ctx context.Context, rs interface{}) (*RiskRuleset, error) {
 	var result RiskRuleset
 	err := c.CreateWithApply(ctx, "/risk-rulesets", rs, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
-func (c *Client) UpdateRiskRuleset(ctx context.Context, id int, rs *RiskRuleset) (*RiskRuleset, error) {
+func (c *Client) UpdateRiskRuleset(ctx context.Context, id int, rs interface{}) (*RiskRuleset, error) {
 	var result RiskRuleset
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/risk-rulesets/%d", id), rs, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 func (c *Client) DeleteRiskRuleset(ctx context.Context, id int) error {
@@ -91,22 +91,22 @@ func (c *Client) GetRiskRule(ctx context.Context, id int) (*RiskRule, error) {
 	return &r, nil
 }
 
-func (c *Client) CreateRiskRule(ctx context.Context, r *RiskRule) (*RiskRule, error) {
+func (c *Client) CreateRiskRule(ctx context.Context, r interface{}) (*RiskRule, error) {
 	var result RiskRule
 	err := c.CreateWithApply(ctx, "/risk-rules", r, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
-func (c *Client) UpdateRiskRule(ctx context.Context, id int, r *RiskRule) (*RiskRule, error) {
+func (c *Client) UpdateRiskRule(ctx context.Context, id int, r interface{}) (*RiskRule, error) {
 	var result RiskRule
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/risk-rules/%d", id), r, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 func (c *Client) DeleteRiskRule(ctx context.Context, id int) error {

@@ -55,10 +55,13 @@ func (r *VectorSinkResource) Schema(_ context.Context, _ resource.SchemaRequest,
 			"id":      idAttr(),
 			"name":    stringAttr("Sink name.", true),
 			"type":    stringAttr("Vector sink type (aws_s3, azure_logs_ingestion, datadog_logs, elasticsearch, http, new_relic, splunk_hec_logs).", true),
-			"source":  stringAttr("Log source feeding this sink (corex, waf, or mcp).", false),
-			"options": mapAttr("Non-secret sink options (bucket, region, endpoints, index, etc.).", false),
-			"secrets": mapAttrSensitive("Secret sink options (API keys, passwords, tokens).", false),
-			"enabled": boolAttr("Whether this sink is enabled.", false),
+			// These keep their own null handling (see toAPI/fromAPI): the
+			// sink is replaced as a whole and secrets are merged into options,
+			// so they are not Optional+Computed like most attributes.
+			"source":  stringAttrDefaulted("Log source feeding this sink (corex, waf, or mcp)."),
+			"options": schema.MapAttribute{ElementType: types.StringType, Optional: true, Description: "Non-secret sink options (bucket, region, endpoints, index, etc.)."},
+			"secrets": schema.MapAttribute{ElementType: types.StringType, Optional: true, Sensitive: true, Description: "Secret sink options (API keys, passwords, tokens)."},
+			"enabled": boolAttrDefaulted("Whether this sink is enabled."),
 		},
 	}
 }
@@ -82,11 +85,13 @@ func (r *VectorSinkResource) Create(ctx context.Context, req resource.CreateRequ
 	result, err := r.cli.CreateVectorSink(ctx, body)
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create vector sink", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(setState(ctx, &resp.State, &plan)...)
 }
 
 func (r *VectorSinkResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -107,7 +112,7 @@ func (r *VectorSinkResource) Read(ctx context.Context, req resource.ReadRequest,
 	}
 
 	state.fromAPI(ctx, sink)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(setState(ctx, &resp.State, &state)...)
 }
 
 func (r *VectorSinkResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -126,12 +131,14 @@ func (r *VectorSinkResource) Update(ctx context.Context, req resource.UpdateRequ
 	result, err := r.cli.UpdateVectorSink(ctx, int(state.ID.ValueInt64()), body)
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update vector sink", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.ID = state.ID
 	plan.fromAPI(ctx, result)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(setState(ctx, &resp.State, &plan)...)
 }
 
 func (r *VectorSinkResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

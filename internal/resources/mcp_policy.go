@@ -71,14 +71,16 @@ func (r *McpPolicyResource) Create(ctx context.Context, req resource.CreateReque
 	}
 
 	p := plan.toAPI()
-	result, err := r.cli.CreateMcpPolicy(ctx, p)
+	result, err := r.cli.CreateMcpPolicy(ctx, requestBody(&plan, p))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create MCP policy", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -101,7 +103,7 @@ func (r *McpPolicyResource) Read(ctx context.Context, req resource.ReadRequest, 
 	}
 
 	state.fromAPI(p)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -114,14 +116,16 @@ func (r *McpPolicyResource) Update(ctx context.Context, req resource.UpdateReque
 	}
 
 	p := plan.toAPI()
-	result, err := r.cli.UpdateMcpPolicy(ctx, int(plan.ID.ValueInt64()), p)
+	result, err := r.cli.UpdateMcpPolicy(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, p))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update MCP policy", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -134,7 +138,7 @@ func (r *McpPolicyResource) Delete(ctx context.Context, req resource.DeleteReque
 	}
 
 	err := r.cli.DeleteMcpPolicy(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete MCP policy", err.Error())
 		return
 	}

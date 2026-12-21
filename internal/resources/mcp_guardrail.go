@@ -69,14 +69,16 @@ func (r *McpGuardrailResource) Create(ctx context.Context, req resource.CreateRe
 	}
 
 	g := plan.toAPI()
-	result, err := r.cli.CreateMcpGuardrail(ctx, g)
+	result, err := r.cli.CreateMcpGuardrail(ctx, requestBody(&plan, g))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create MCP guardrail", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -99,7 +101,7 @@ func (r *McpGuardrailResource) Read(ctx context.Context, req resource.ReadReques
 	}
 
 	state.fromAPI(g)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -112,14 +114,16 @@ func (r *McpGuardrailResource) Update(ctx context.Context, req resource.UpdateRe
 	}
 
 	g := plan.toAPI()
-	result, err := r.cli.UpdateMcpGuardrail(ctx, int(plan.ID.ValueInt64()), g)
+	result, err := r.cli.UpdateMcpGuardrail(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, g))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update MCP guardrail", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -132,7 +136,7 @@ func (r *McpGuardrailResource) Delete(ctx context.Context, req resource.DeleteRe
 	}
 
 	err := r.cli.DeleteMcpGuardrail(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete MCP guardrail", err.Error())
 		return
 	}

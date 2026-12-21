@@ -68,15 +68,17 @@ func (r *FcgiAppResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"index":       stringAttr("Index file.", false),
 			"path_info":   stringAttr("PATH_INFO value.", false),
 			"keep_conn":   boolAttr("Keep FastCGI connections alive.", false),
-			"mpxs_conns":  boolAttr("Deprecated. Enable multiplexed connections — no Angie equivalent; new non-default writes are rejected.", false),
-			"max_reqs":    intAttr("Deprecated. Maximum requests per connection — no Angie equivalent; new non-default writes are rejected.", false),
+			"mpxs_conns":  boolAttrDefaulted("Deprecated. Enable multiplexed connections — no Angie equivalent; new non-default writes are rejected."),
+			"max_reqs":    intAttrDefaulted("Deprecated. Maximum requests per connection — no Angie equivalent; new non-default writes are rejected."),
 			"params": schema.ListNestedAttribute{
 				Description: "FastCGI parameters.",
 				Optional:    true,
+				Computed:    true,
+				PlanModifiers: keepListState,
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"name":  stringAttr("Parameter name.", true),
-						"value": stringAttr("Parameter value.", false),
+						"value": stringAttr("Parameter value.", true),
 					},
 				},
 			},
@@ -97,14 +99,16 @@ func (r *FcgiAppResource) Create(ctx context.Context, req resource.CreateRequest
 	}
 
 	a := plan.toAPI(ctx)
-	result, err := r.cli.CreateFcgiApp(ctx, a)
+	result, err := r.cli.CreateFcgiApp(ctx, requestBody(&plan, a, "mpxs_conns", "max_reqs"))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create FastCGI app", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -127,7 +131,7 @@ func (r *FcgiAppResource) Read(ctx context.Context, req resource.ReadRequest, re
 	}
 
 	state.fromAPI(ctx, a)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -140,14 +144,16 @@ func (r *FcgiAppResource) Update(ctx context.Context, req resource.UpdateRequest
 	}
 
 	a := plan.toAPI(ctx)
-	result, err := r.cli.UpdateFcgiApp(ctx, int(plan.ID.ValueInt64()), a)
+	result, err := r.cli.UpdateFcgiApp(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, a, "mpxs_conns", "max_reqs"))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update FastCGI app", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -160,7 +166,7 @@ func (r *FcgiAppResource) Delete(ctx context.Context, req resource.DeleteRequest
 	}
 
 	err := r.cli.DeleteFcgiApp(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete FastCGI app", err.Error())
 		return
 	}

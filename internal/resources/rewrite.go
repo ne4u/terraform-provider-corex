@@ -72,14 +72,16 @@ func (r *RewriteResource) Create(ctx context.Context, req resource.CreateRequest
 	}
 
 	rw := plan.toAPI(ctx)
-	result, err := r.cli.CreateRewrite(ctx, rw)
+	result, err := r.cli.CreateRewrite(ctx, requestBody(&plan, rw))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create rewrite", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -102,7 +104,7 @@ func (r *RewriteResource) Read(ctx context.Context, req resource.ReadRequest, re
 	}
 
 	state.fromAPI(ctx, rw)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -115,14 +117,16 @@ func (r *RewriteResource) Update(ctx context.Context, req resource.UpdateRequest
 	}
 
 	rw := plan.toAPI(ctx)
-	result, err := r.cli.UpdateRewrite(ctx, int(plan.ID.ValueInt64()), rw)
+	result, err := r.cli.UpdateRewrite(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, rw))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update rewrite", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -135,7 +139,7 @@ func (r *RewriteResource) Delete(ctx context.Context, req resource.DeleteRequest
 	}
 
 	err := r.cli.DeleteRewrite(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete rewrite", err.Error())
 		return
 	}

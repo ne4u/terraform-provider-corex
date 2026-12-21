@@ -69,14 +69,16 @@ func (r *McpSkillResource) Create(ctx context.Context, req resource.CreateReques
 	}
 
 	s := plan.toAPI(ctx)
-	result, err := r.cli.CreateMcpSkill(ctx, s)
+	result, err := r.cli.CreateMcpSkill(ctx, requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create MCP skill", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -99,7 +101,7 @@ func (r *McpSkillResource) Read(ctx context.Context, req resource.ReadRequest, r
 	}
 
 	state.fromAPI(ctx, s)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -112,14 +114,16 @@ func (r *McpSkillResource) Update(ctx context.Context, req resource.UpdateReques
 	}
 
 	s := plan.toAPI(ctx)
-	result, err := r.cli.UpdateMcpSkill(ctx, int(plan.ID.ValueInt64()), s)
+	result, err := r.cli.UpdateMcpSkill(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update MCP skill", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -132,7 +136,7 @@ func (r *McpSkillResource) Delete(ctx context.Context, req resource.DeleteReques
 	}
 
 	err := r.cli.DeleteMcpSkill(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete MCP skill", err.Error())
 		return
 	}

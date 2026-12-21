@@ -21,7 +21,7 @@ func (c *Client) GetSslLabsSettings(ctx context.Context, certID int) (*SslLabsSe
 	return &s, nil
 }
 
-func (c *Client) UpdateSslLabsSettings(ctx context.Context, certID int, s *SslLabsSettings) (*SslLabsSettings, error) {
+func (c *Client) UpdateSslLabsSettings(ctx context.Context, certID int, s interface{}) (*SslLabsSettings, error) {
 	var result SslLabsSettings
 	err := c.Put(ctx, fmt.Sprintf("/certificates/%d/ssllabs/settings", certID), s, &result)
 	if err != nil {

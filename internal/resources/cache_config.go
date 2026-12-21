@@ -75,16 +75,18 @@ func (r *CacheConfigResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	cc := plan.toAPI(ctx)
-	result, err := r.cli.CreateCacheConfig(ctx, cc)
+	result, err := r.cli.CreateCacheConfig(ctx, requestBody(&plan, cc))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create cache config", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
 	// Keyed by backend_id: use backend_id as the state ID.
 	plan.ID = types.Int64Value(int64(result.BackendID))
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -108,7 +110,7 @@ func (r *CacheConfigResource) Read(ctx context.Context, req resource.ReadRequest
 
 	state.fromAPI(ctx, cc)
 	state.ID = types.Int64Value(int64(cc.BackendID))
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -121,15 +123,17 @@ func (r *CacheConfigResource) Update(ctx context.Context, req resource.UpdateReq
 	}
 
 	cc := plan.toAPI(ctx)
-	result, err := r.cli.UpdateCacheConfig(ctx, int(plan.BackendID.ValueInt64()), cc)
+	result, err := r.cli.UpdateCacheConfig(ctx, int(plan.BackendID.ValueInt64()), requestBody(&plan, cc))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update cache config", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
 	plan.ID = types.Int64Value(int64(result.BackendID))
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -142,7 +146,7 @@ func (r *CacheConfigResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 
 	err := r.cli.DeleteCacheConfig(ctx, int(state.BackendID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete cache config", err.Error())
 		return
 	}

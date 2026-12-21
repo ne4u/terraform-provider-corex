@@ -41,6 +41,7 @@ func (r *SettingResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"id": schema.StringAttribute{
 				Description: "Setting key (used as the state ID).",
 				Computed:    true,
+				PlanModifiers: keepStringState,
 			},
 			"key":   stringAttr("Setting key.", true),
 			"value": stringAttr("Setting value.", true),
@@ -69,7 +70,7 @@ func (r *SettingResource) Create(ctx context.Context, req resource.CreateRequest
 	}
 
 	plan.ID = types.StringValue(key)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -95,7 +96,7 @@ func (r *SettingResource) Read(ctx context.Context, req resource.ReadRequest, re
 	state.ID = types.StringValue(s.Key)
 	state.Key = types.StringValue(s.Key)
 	state.Value = types.StringValue(s.Value)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -116,7 +117,7 @@ func (r *SettingResource) Update(ctx context.Context, req resource.UpdateRequest
 	}
 
 	plan.ID = types.StringValue(key)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -129,7 +130,7 @@ func (r *SettingResource) Delete(ctx context.Context, req resource.DeleteRequest
 	}
 
 	err := r.cli.DeleteSetting(ctx, state.Key.ValueString())
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete setting", err.Error())
 		return
 	}

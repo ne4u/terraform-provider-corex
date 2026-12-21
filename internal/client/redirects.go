@@ -57,23 +57,23 @@ func (c *Client) GetRedirect(ctx context.Context, id int) (*Redirect, error) {
 }
 
 // CreateRedirect creates a new redirect rule and applies the HAProxy config.
-func (c *Client) CreateRedirect(ctx context.Context, r *Redirect) (*Redirect, error) {
+func (c *Client) CreateRedirect(ctx context.Context, r interface{}) (*Redirect, error) {
 	var result Redirect
 	err := c.CreateWithApply(ctx, "/redirects", r, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // UpdateRedirect updates an existing redirect rule and applies the HAProxy config.
-func (c *Client) UpdateRedirect(ctx context.Context, id int, r *Redirect) (*Redirect, error) {
+func (c *Client) UpdateRedirect(ctx context.Context, id int, r interface{}) (*Redirect, error) {
 	var result Redirect
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/redirects/%d", id), r, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // DeleteRedirect deletes a redirect rule and applies the HAProxy config.
@@ -101,23 +101,23 @@ func (c *Client) GetRewrite(ctx context.Context, id int) (*Rewrite, error) {
 }
 
 // CreateRewrite creates a new rewrite rule and applies the HAProxy config.
-func (c *Client) CreateRewrite(ctx context.Context, r *Rewrite) (*Rewrite, error) {
+func (c *Client) CreateRewrite(ctx context.Context, r interface{}) (*Rewrite, error) {
 	var result Rewrite
 	err := c.CreateWithApply(ctx, "/rewrites", r, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // UpdateRewrite updates an existing rewrite rule and applies the HAProxy config.
-func (c *Client) UpdateRewrite(ctx context.Context, id int, r *Rewrite) (*Rewrite, error) {
+func (c *Client) UpdateRewrite(ctx context.Context, id int, r interface{}) (*Rewrite, error) {
 	var result Rewrite
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/rewrites/%d", id), r, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // DeleteRewrite deletes a rewrite rule and applies the HAProxy config.

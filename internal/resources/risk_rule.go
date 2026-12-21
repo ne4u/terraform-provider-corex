@@ -72,14 +72,16 @@ func (r *RiskRuleResource) Create(ctx context.Context, req resource.CreateReques
 	}
 
 	rr := plan.toAPI(ctx)
-	result, err := r.cli.CreateRiskRule(ctx, rr)
+	result, err := r.cli.CreateRiskRule(ctx, requestBody(&plan, rr))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create risk rule", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -102,7 +104,7 @@ func (r *RiskRuleResource) Read(ctx context.Context, req resource.ReadRequest, r
 	}
 
 	state.fromAPI(ctx, rr)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -115,14 +117,16 @@ func (r *RiskRuleResource) Update(ctx context.Context, req resource.UpdateReques
 	}
 
 	rr := plan.toAPI(ctx)
-	result, err := r.cli.UpdateRiskRule(ctx, int(plan.ID.ValueInt64()), rr)
+	result, err := r.cli.UpdateRiskRule(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, rr))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update risk rule", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -135,7 +139,7 @@ func (r *RiskRuleResource) Delete(ctx context.Context, req resource.DeleteReques
 	}
 
 	err := r.cli.DeleteRiskRule(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete risk rule", err.Error())
 		return
 	}

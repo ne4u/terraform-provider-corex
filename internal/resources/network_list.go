@@ -52,14 +52,14 @@ func (r *NetworkListResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"name":        stringAttr("List name.", true),
 			"description": stringAttr("Optional description.", false),
 			"entries": schema.ListNestedAttribute{
-				Description: "Inline entries for this list. When set, replaces all existing entries.",
+				Description: "Inline entries for this list. When set, replaces all existing entries (an empty list removes them all). When omitted, entries are not managed by this resource.",
 				Optional:    true,
 				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
+					Attributes: nestedAttrs(map[string]schema.Attribute{
 						"id":    idAttr(),
 						"value": stringAttr("Entry value (e.g. CIDR or IP).", true),
 						"note":  stringAttr("Optional note.", false),
-					},
+					}),
 				},
 			},
 		},
@@ -79,14 +79,16 @@ func (r *NetworkListResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	body := plan.toAPI()
-	result, err := r.cli.CreateSecurityList(ctx, "network", body)
+	result, err := r.cli.CreateSecurityList(ctx, "network", requestBody(&plan, body))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create network list", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -109,7 +111,7 @@ func (r *NetworkListResource) Read(ctx context.Context, req resource.ReadRequest
 	}
 
 	state.fromAPI(l)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -122,14 +124,16 @@ func (r *NetworkListResource) Update(ctx context.Context, req resource.UpdateReq
 	}
 
 	body := plan.toAPI()
-	result, err := r.cli.UpdateSecurityList(ctx, "network", int(plan.ID.ValueInt64()), body)
+	result, err := r.cli.UpdateSecurityList(ctx, "network", int(plan.ID.ValueInt64()), requestBody(&plan, body))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update network list", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -142,7 +146,7 @@ func (r *NetworkListResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 
 	err := r.cli.DeleteSecurityList(ctx, "network", int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete network list", err.Error())
 		return
 	}
@@ -180,7 +184,7 @@ func (m *networkListModel) toAPI() *client.SecurityList {
 	if !m.Description.IsNull() {
 		l.Description = stringPtr(m.Description.ValueString())
 	}
-	if len(m.Entries) > 0 {
+	if m.Entries != nil {
 		entries := make([]client.SecurityListEntry, 0, len(m.Entries))
 		for _, e := range m.Entries {
 			entry := client.SecurityListEntry{Value: e.Value.ValueString()}
@@ -200,8 +204,12 @@ func (m *networkListModel) fromAPI(l *client.SecurityList) {
 	m.Name = types.StringValue(l.Name)
 	if l.Description != nil {
 		m.Description = types.StringValue(*l.Description)
+	} else {
+		m.Description = types.StringNull()
 	}
-	if len(l.Entries) > 0 {
+	// Entries are only tracked when configured here; they may be managed
+	// by separate list entry resources instead.
+	if m.Entries != nil {
 		entries := make([]securityListEntryModel, 0, len(l.Entries))
 		for _, e := range l.Entries {
 			em := securityListEntryModel{

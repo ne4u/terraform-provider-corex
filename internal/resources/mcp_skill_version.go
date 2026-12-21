@@ -8,6 +8,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/ne4u/terraform-provider-corex/internal/client"
 )
@@ -47,19 +49,21 @@ func (r *McpSkillVersionResource) Schema(_ context.Context, _ resource.SchemaReq
 		Description: "Manages an MCP skill version in coreX Manager. Skill versions are immutable.",
 		Attributes: map[string]schema.Attribute{
 			"id":          idAttr(),
-			"skill_id":    intAttr("Parent skill ID.", true),
+			"skill_id":    withReplace(intAttr("Parent skill ID.", true)),
 			"version":     intAttrComputed("Version number (assigned by server)."),
-			"frontmatter": stringAttr("JSON-encoded frontmatter metadata.", false),
-			"body":        stringAttr("Skill body content (Markdown).", true),
+			"frontmatter": withReplace(stringAttr("JSON-encoded frontmatter metadata.", false)),
+			"body":        withReplace(stringAttr("Skill body content (Markdown).", true)),
 			"files": schema.ListNestedAttribute{
-				Description: "Files attached to the skill version.",
-				Optional:    true,
+				Description:   "Files attached to the skill version.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown(), listplanmodifier.RequiresReplace()},
 				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"path":        stringAttr("File path.", false),
+					Attributes: nestedAttrs(map[string]schema.Attribute{
+						"path":        stringAttr("File path.", true),
 						"media_type":  stringAttr("File media type.", false),
-						"content_b64": stringAttr("File content (base64-encoded).", false),
-					},
+						"content_b64": stringAttr("File content (base64-encoded).", true),
+					}),
 				},
 			},
 		},
@@ -79,14 +83,16 @@ func (r *McpSkillVersionResource) Create(ctx context.Context, req resource.Creat
 	}
 
 	v := plan.toAPI(ctx)
-	result, err := r.cli.CreateMcpSkillVersion(ctx, int(plan.SkillID.ValueInt64()), v)
+	result, err := r.cli.CreateMcpSkillVersion(ctx, int(plan.SkillID.ValueInt64()), requestBody(&plan, v))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create MCP skill version", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -121,12 +127,15 @@ func (r *McpSkillVersionResource) Read(ctx context.Context, req resource.ReadReq
 	}
 
 	state.fromAPI(ctx, found)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
 // Update is a no-op — skill versions are immutable.
+// Update is never called: every configurable attribute requires replacement,
+// because skill versions are immutable.
 func (r *McpSkillVersionResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	resp.Diagnostics.AddError("Skill versions are immutable", "Changing a skill version requires replacing it.")
 }
 
 // Delete is a no-op — skill versions are immutable.
@@ -146,7 +155,7 @@ func (m *mcpSkillVersionModel) toAPI(ctx context.Context) *client.McpSkillVersio
 	v := &client.McpSkillVersion{
 		Body: m.Body.ValueString(),
 	}
-	if !m.Frontmatter.IsNull() {
+	if !m.Frontmatter.IsNull() && !m.Frontmatter.IsUnknown() {
 		v.Frontmatter = jsonMapToGo(m.Frontmatter.ValueString())
 	}
 	if !m.Files.IsNull() && !m.Files.IsUnknown() {
@@ -168,7 +177,7 @@ func (m *mcpSkillVersionModel) fromAPI(ctx context.Context, v *client.McpSkillVe
 	m.ID = types.Int64Value(int64(v.ID))
 	m.SkillID = types.Int64Value(int64(v.SkillID))
 	m.Version = types.Int64Value(int64(v.Version))
-	m.Frontmatter = types.StringValue(goMapToJSON(v.Frontmatter))
+	m.Frontmatter = jsonFromAPI(m.Frontmatter, v.Frontmatter)
 	m.Body = types.StringValue(v.Body)
 
 	if v.Files == nil {

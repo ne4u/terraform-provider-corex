@@ -80,23 +80,23 @@ func (c *Client) GetWafRule(ctx context.Context, id int) (*WafRule, error) {
 }
 
 // CreateWafRule creates a new WAF rule and applies the HAProxy config.
-func (c *Client) CreateWafRule(ctx context.Context, r *WafRule) (*WafRule, error) {
+func (c *Client) CreateWafRule(ctx context.Context, r interface{}) (*WafRule, error) {
 	var result WafRule
 	err := c.CreateWithApply(ctx, "/waf-rules", r, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // UpdateWafRule updates an existing WAF rule and applies the HAProxy config.
-func (c *Client) UpdateWafRule(ctx context.Context, id int, r *WafRule) (*WafRule, error) {
+func (c *Client) UpdateWafRule(ctx context.Context, id int, r interface{}) (*WafRule, error) {
 	var result WafRule
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/waf-rules/%d", id), r, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // DeleteWafRule deletes a WAF rule and applies the HAProxy config.
@@ -124,23 +124,23 @@ func (c *Client) GetWafException(ctx context.Context, id int) (*WafException, er
 }
 
 // CreateWafException creates a new WAF exception and applies the HAProxy config.
-func (c *Client) CreateWafException(ctx context.Context, e *WafException) (*WafException, error) {
+func (c *Client) CreateWafException(ctx context.Context, e interface{}) (*WafException, error) {
 	var result WafException
 	err := c.CreateWithApply(ctx, "/waf-exceptions", e, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // UpdateWafException updates an existing WAF exception and applies the HAProxy config.
-func (c *Client) UpdateWafException(ctx context.Context, id int, e *WafException) (*WafException, error) {
+func (c *Client) UpdateWafException(ctx context.Context, id int, e interface{}) (*WafException, error) {
 	var result WafException
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/waf-exceptions/%d", id), e, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // DeleteWafException deletes a WAF exception and applies the HAProxy config.

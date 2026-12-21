@@ -47,6 +47,7 @@ func (r *ApiArmorSettingsResource) Schema(_ context.Context, _ resource.SchemaRe
 			"id": schema.StringAttribute{
 				Description: "Fixed singleton identifier.",
 				Computed:    true,
+				PlanModifiers: keepStringState,
 			},
 			"api_armor_enabled":                    boolAttr("Master toggle for API Armor.", false),
 			"api_armor_max_body_bytes":             intAttr("Max request body size for inspection (bytes).", false),
@@ -74,15 +75,17 @@ func (r *ApiArmorSettingsResource) Create(ctx context.Context, req resource.Crea
 	}
 
 	s := plan.toAPI(ctx)
-	result, err := r.cli.UpdateApiArmorSettings(ctx, s)
+	result, err := r.cli.UpdateApiArmorSettings(ctx, requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to set api armor settings", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
 	plan.ID = types.StringValue(apiArmorSettingsID)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -106,7 +109,7 @@ func (r *ApiArmorSettingsResource) Read(ctx context.Context, req resource.ReadRe
 
 	state.fromAPI(ctx, s)
 	state.ID = types.StringValue(apiArmorSettingsID)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -119,15 +122,17 @@ func (r *ApiArmorSettingsResource) Update(ctx context.Context, req resource.Upda
 	}
 
 	s := plan.toAPI(ctx)
-	result, err := r.cli.UpdateApiArmorSettings(ctx, s)
+	result, err := r.cli.UpdateApiArmorSettings(ctx, requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update api armor settings", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
 	plan.ID = types.StringValue(apiArmorSettingsID)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 

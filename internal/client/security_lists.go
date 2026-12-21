@@ -11,7 +11,7 @@ type SecurityList struct {
 	ID          int                  `json:"id"`
 	Name        string               `json:"name"`
 	Description *string              `json:"description"`
-	Entries     []SecurityListEntry  `json:"entries,omitempty"`
+	Entries     []SecurityListEntry  `json:"entries"`
 	CreatedAt   time.Time            `json:"created_at"`
 	UpdatedAt   time.Time            `json:"updated_at"`
 }
@@ -58,22 +58,22 @@ func (c *Client) GetSecurityList(ctx context.Context, listType string, id int) (
 	return &list, nil
 }
 
-func (c *Client) CreateSecurityList(ctx context.Context, listType string, body *SecurityList) (*SecurityList, error) {
+func (c *Client) CreateSecurityList(ctx context.Context, listType string, body interface{}) (*SecurityList, error) {
 	var result SecurityList
 	err := c.CreateWithApply(ctx, fmt.Sprintf("/security-lists/%s", listType), body, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
-func (c *Client) UpdateSecurityList(ctx context.Context, listType string, id int, body *SecurityList) (*SecurityList, error) {
+func (c *Client) UpdateSecurityList(ctx context.Context, listType string, id int, body interface{}) (*SecurityList, error) {
 	var result SecurityList
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/security-lists/%s/%d", listType, id), body, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 func (c *Client) DeleteSecurityList(ctx context.Context, listType string, id int) error {
@@ -88,22 +88,22 @@ func (c *Client) ListSecurityListEntries(ctx context.Context, listType string, l
 	return entries, err
 }
 
-func (c *Client) CreateSecurityListEntry(ctx context.Context, listType string, listID int, body *SecurityListEntry) (*SecurityListEntry, error) {
+func (c *Client) CreateSecurityListEntry(ctx context.Context, listType string, listID int, body interface{}) (*SecurityListEntry, error) {
 	var result SecurityListEntry
 	err := c.CreateWithApply(ctx, fmt.Sprintf("/security-lists/%s/%d/entries", listType, listID), body, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
-func (c *Client) UpdateSecurityListEntry(ctx context.Context, listType string, id int, body *SecurityListEntry) (*SecurityListEntry, error) {
+func (c *Client) UpdateSecurityListEntry(ctx context.Context, listType string, id int, body interface{}) (*SecurityListEntry, error) {
 	var result SecurityListEntry
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/security-lists/%s/entries/%d", listType, id), body, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 func (c *Client) DeleteSecurityListEntry(ctx context.Context, listType string, id int) error {
@@ -127,22 +127,22 @@ func (c *Client) GetDynamicFeed(ctx context.Context, id int) (*DynamicFeed, erro
 	return &feed, nil
 }
 
-func (c *Client) CreateDynamicFeed(ctx context.Context, body *DynamicFeed) (*DynamicFeed, error) {
+func (c *Client) CreateDynamicFeed(ctx context.Context, body interface{}) (*DynamicFeed, error) {
 	var result DynamicFeed
 	err := c.CreateWithApply(ctx, "/security-lists/feeds", body, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
-func (c *Client) UpdateDynamicFeed(ctx context.Context, id int, body *DynamicFeed) (*DynamicFeed, error) {
+func (c *Client) UpdateDynamicFeed(ctx context.Context, id int, body interface{}) (*DynamicFeed, error) {
 	var result DynamicFeed
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/security-lists/feeds/%d", id), body, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 func (c *Client) DeleteDynamicFeed(ctx context.Context, id int) error {

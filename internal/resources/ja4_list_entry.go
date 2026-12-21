@@ -62,14 +62,16 @@ func (r *Ja4ListEntryResource) Create(ctx context.Context, req resource.CreateRe
 	}
 
 	body := plan.toAPI()
-	result, err := r.cli.CreateSecurityListEntry(ctx, "ja4", int(plan.ListID.ValueInt64()), body)
+	result, err := r.cli.CreateSecurityListEntry(ctx, "ja4", int(plan.ListID.ValueInt64()), requestBody(&plan, body))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create ja4 list entry", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -104,7 +106,7 @@ func (r *Ja4ListEntryResource) Read(ctx context.Context, req resource.ReadReques
 	}
 
 	state.fromAPI(found)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -117,14 +119,16 @@ func (r *Ja4ListEntryResource) Update(ctx context.Context, req resource.UpdateRe
 	}
 
 	body := plan.toAPI()
-	result, err := r.cli.UpdateSecurityListEntry(ctx, "ja4", int(plan.ID.ValueInt64()), body)
+	result, err := r.cli.UpdateSecurityListEntry(ctx, "ja4", int(plan.ID.ValueInt64()), requestBody(&plan, body))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update ja4 list entry", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -137,7 +141,7 @@ func (r *Ja4ListEntryResource) Delete(ctx context.Context, req resource.DeleteRe
 	}
 
 	err := r.cli.DeleteSecurityListEntry(ctx, "ja4", int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete ja4 list entry", err.Error())
 		return
 	}
@@ -171,5 +175,7 @@ func (m *ja4ListEntryModel) fromAPI(e *client.SecurityListEntry) {
 	m.Value = types.StringValue(e.Value)
 	if e.Note != nil {
 		m.Note = types.StringValue(*e.Note)
+	} else {
+		m.Note = types.StringNull()
 	}
 }

@@ -229,7 +229,7 @@ func (c *Client) GetMcpTeam(ctx context.Context, id int) (*McpTeam, error) {
 	return &t, nil
 }
 
-func (c *Client) CreateMcpTeam(ctx context.Context, t *McpTeam) (*McpTeam, error) {
+func (c *Client) CreateMcpTeam(ctx context.Context, t interface{}) (*McpTeam, error) {
 	var result McpTeam
 	err := c.Post(ctx, "/mcp/teams", t, &result)
 	if err != nil {
@@ -238,7 +238,7 @@ func (c *Client) CreateMcpTeam(ctx context.Context, t *McpTeam) (*McpTeam, error
 	return &result, nil
 }
 
-func (c *Client) UpdateMcpTeam(ctx context.Context, id int, t *McpTeam) (*McpTeam, error) {
+func (c *Client) UpdateMcpTeam(ctx context.Context, id int, t interface{}) (*McpTeam, error) {
 	var result McpTeam
 	err := c.Put(ctx, fmt.Sprintf("/mcp/teams/%d", id), t, &result)
 	if err != nil {
@@ -290,7 +290,7 @@ func (c *Client) GetMcpServer(ctx context.Context, id int) (*McpServer, error) {
 	return &s, nil
 }
 
-func (c *Client) CreateMcpServer(ctx context.Context, s *McpServer) (*McpServer, error) {
+func (c *Client) CreateMcpServer(ctx context.Context, s interface{}) (*McpServer, error) {
 	var result McpServer
 	err := c.Post(ctx, "/mcp/servers", s, &result)
 	if err != nil {
@@ -299,7 +299,7 @@ func (c *Client) CreateMcpServer(ctx context.Context, s *McpServer) (*McpServer,
 	return &result, nil
 }
 
-func (c *Client) UpdateMcpServer(ctx context.Context, id int, s *McpServer) (*McpServer, error) {
+func (c *Client) UpdateMcpServer(ctx context.Context, id int, s interface{}) (*McpServer, error) {
 	var result McpServer
 	err := c.Put(ctx, fmt.Sprintf("/mcp/servers/%d", id), s, &result)
 	if err != nil {
@@ -320,7 +320,7 @@ func (c *Client) ListMcpServerReplicas(ctx context.Context, serverID int) ([]Mcp
 	return replicas, err
 }
 
-func (c *Client) CreateMcpServerReplica(ctx context.Context, serverID int, r *McpServerReplica) (*McpServerReplica, error) {
+func (c *Client) CreateMcpServerReplica(ctx context.Context, serverID int, r interface{}) (*McpServerReplica, error) {
 	var result McpServerReplica
 	err := c.Post(ctx, fmt.Sprintf("/mcp/servers/%d/replicas", serverID), r, &result)
 	if err != nil {
@@ -329,7 +329,7 @@ func (c *Client) CreateMcpServerReplica(ctx context.Context, serverID int, r *Mc
 	return &result, nil
 }
 
-func (c *Client) UpdateMcpServerReplica(ctx context.Context, serverID, replicaID int, r *McpServerReplica) (*McpServerReplica, error) {
+func (c *Client) UpdateMcpServerReplica(ctx context.Context, serverID, replicaID int, r interface{}) (*McpServerReplica, error) {
 	var result McpServerReplica
 	err := c.Put(ctx, fmt.Sprintf("/mcp/servers/%d/replicas/%d", serverID, replicaID), r, &result)
 	if err != nil {
@@ -359,7 +359,7 @@ func (c *Client) GetMcpIdentity(ctx context.Context, id int) (*McpIdentity, erro
 	return &i, nil
 }
 
-func (c *Client) CreateMcpIdentity(ctx context.Context, i *McpIdentity) (*McpIdentity, error) {
+func (c *Client) CreateMcpIdentity(ctx context.Context, i interface{}) (*McpIdentity, error) {
 	var result McpIdentity
 	err := c.Post(ctx, "/mcp/identities", i, &result)
 	if err != nil {
@@ -368,7 +368,7 @@ func (c *Client) CreateMcpIdentity(ctx context.Context, i *McpIdentity) (*McpIde
 	return &result, nil
 }
 
-func (c *Client) UpdateMcpIdentity(ctx context.Context, id int, i *McpIdentity) (*McpIdentity, error) {
+func (c *Client) UpdateMcpIdentity(ctx context.Context, id int, i interface{}) (*McpIdentity, error) {
 	var result McpIdentity
 	err := c.Put(ctx, fmt.Sprintf("/mcp/identities/%d", id), i, &result)
 	if err != nil {
@@ -398,7 +398,7 @@ func (c *Client) GetMcpPolicy(ctx context.Context, id int) (*McpPolicy, error) {
 	return &p, nil
 }
 
-func (c *Client) CreateMcpPolicy(ctx context.Context, p *McpPolicy) (*McpPolicy, error) {
+func (c *Client) CreateMcpPolicy(ctx context.Context, p interface{}) (*McpPolicy, error) {
 	var result McpPolicy
 	err := c.Post(ctx, "/mcp/policies", p, &result)
 	if err != nil {
@@ -407,7 +407,7 @@ func (c *Client) CreateMcpPolicy(ctx context.Context, p *McpPolicy) (*McpPolicy,
 	return &result, nil
 }
 
-func (c *Client) UpdateMcpPolicy(ctx context.Context, id int, p *McpPolicy) (*McpPolicy, error) {
+func (c *Client) UpdateMcpPolicy(ctx context.Context, id int, p interface{}) (*McpPolicy, error) {
 	var result McpPolicy
 	err := c.Put(ctx, fmt.Sprintf("/mcp/policies/%d", id), p, &result)
 	if err != nil {
@@ -437,7 +437,7 @@ func (c *Client) GetMcpDlpRule(ctx context.Context, id int) (*McpDlpRule, error)
 	return &r, nil
 }
 
-func (c *Client) CreateMcpDlpRule(ctx context.Context, r *McpDlpRule) (*McpDlpRule, error) {
+func (c *Client) CreateMcpDlpRule(ctx context.Context, r interface{}) (*McpDlpRule, error) {
 	var result McpDlpRule
 	err := c.Post(ctx, "/mcp/dlp-rules", r, &result)
 	if err != nil {
@@ -446,7 +446,7 @@ func (c *Client) CreateMcpDlpRule(ctx context.Context, r *McpDlpRule) (*McpDlpRu
 	return &result, nil
 }
 
-func (c *Client) UpdateMcpDlpRule(ctx context.Context, id int, r *McpDlpRule) (*McpDlpRule, error) {
+func (c *Client) UpdateMcpDlpRule(ctx context.Context, id int, r interface{}) (*McpDlpRule, error) {
 	var result McpDlpRule
 	err := c.Put(ctx, fmt.Sprintf("/mcp/dlp-rules/%d", id), r, &result)
 	if err != nil {
@@ -476,7 +476,7 @@ func (c *Client) GetMcpGuardrail(ctx context.Context, id int) (*McpGuardrail, er
 	return &g, nil
 }
 
-func (c *Client) CreateMcpGuardrail(ctx context.Context, g *McpGuardrail) (*McpGuardrail, error) {
+func (c *Client) CreateMcpGuardrail(ctx context.Context, g interface{}) (*McpGuardrail, error) {
 	var result McpGuardrail
 	err := c.Post(ctx, "/mcp/guardrails", g, &result)
 	if err != nil {
@@ -485,7 +485,7 @@ func (c *Client) CreateMcpGuardrail(ctx context.Context, g *McpGuardrail) (*McpG
 	return &result, nil
 }
 
-func (c *Client) UpdateMcpGuardrail(ctx context.Context, id int, g *McpGuardrail) (*McpGuardrail, error) {
+func (c *Client) UpdateMcpGuardrail(ctx context.Context, id int, g interface{}) (*McpGuardrail, error) {
 	var result McpGuardrail
 	err := c.Put(ctx, fmt.Sprintf("/mcp/guardrails/%d", id), g, &result)
 	if err != nil {
@@ -515,7 +515,7 @@ func (c *Client) GetMcpSkill(ctx context.Context, id int) (*McpSkill, error) {
 	return &s, nil
 }
 
-func (c *Client) CreateMcpSkill(ctx context.Context, s *McpSkill) (*McpSkill, error) {
+func (c *Client) CreateMcpSkill(ctx context.Context, s interface{}) (*McpSkill, error) {
 	var result McpSkill
 	err := c.Post(ctx, "/mcp/skills", s, &result)
 	if err != nil {
@@ -524,7 +524,7 @@ func (c *Client) CreateMcpSkill(ctx context.Context, s *McpSkill) (*McpSkill, er
 	return &result, nil
 }
 
-func (c *Client) UpdateMcpSkill(ctx context.Context, id int, s *McpSkill) (*McpSkill, error) {
+func (c *Client) UpdateMcpSkill(ctx context.Context, id int, s interface{}) (*McpSkill, error) {
 	var result McpSkill
 	err := c.Put(ctx, fmt.Sprintf("/mcp/skills/%d", id), s, &result)
 	if err != nil {
@@ -545,7 +545,7 @@ func (c *Client) ListMcpSkillVersions(ctx context.Context, skillID int) ([]McpSk
 	return versions, err
 }
 
-func (c *Client) CreateMcpSkillVersion(ctx context.Context, skillID int, v *McpSkillVersion) (*McpSkillVersion, error) {
+func (c *Client) CreateMcpSkillVersion(ctx context.Context, skillID int, v interface{}) (*McpSkillVersion, error) {
 	var result McpSkillVersion
 	err := c.Post(ctx, fmt.Sprintf("/mcp/skills/%d/versions", skillID), v, &result)
 	if err != nil {
@@ -565,7 +565,7 @@ func (c *Client) GetMcpAlertConfig(ctx context.Context) (*McpAlertConfig, error)
 	return &cfg, nil
 }
 
-func (c *Client) UpdateMcpAlertConfig(ctx context.Context, cfg *McpAlertConfig) (*McpAlertConfig, error) {
+func (c *Client) UpdateMcpAlertConfig(ctx context.Context, cfg interface{}) (*McpAlertConfig, error) {
 	var result McpAlertConfig
 	err := c.Put(ctx, "/mcp/alerts/config", cfg, &result)
 	if err != nil {

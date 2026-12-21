@@ -59,14 +59,16 @@ func (r *McpTeamResource) Create(ctx context.Context, req resource.CreateRequest
 	}
 
 	t := plan.toAPI()
-	result, err := r.cli.CreateMcpTeam(ctx, t)
+	result, err := r.cli.CreateMcpTeam(ctx, requestBody(&plan, t))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create MCP team", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -89,7 +91,7 @@ func (r *McpTeamResource) Read(ctx context.Context, req resource.ReadRequest, re
 	}
 
 	state.fromAPI(t)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -102,14 +104,16 @@ func (r *McpTeamResource) Update(ctx context.Context, req resource.UpdateRequest
 	}
 
 	t := plan.toAPI()
-	result, err := r.cli.UpdateMcpTeam(ctx, int(plan.ID.ValueInt64()), t)
+	result, err := r.cli.UpdateMcpTeam(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, t))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update MCP team", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -122,7 +126,7 @@ func (r *McpTeamResource) Delete(ctx context.Context, req resource.DeleteRequest
 	}
 
 	err := r.cli.DeleteMcpTeam(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete MCP team", err.Error())
 		return
 	}

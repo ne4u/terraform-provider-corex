@@ -82,14 +82,16 @@ func (r *ApiArmorAuthPolicyResource) Create(ctx context.Context, req resource.Cr
 	}
 
 	p := plan.toAPI(ctx)
-	result, err := r.cli.CreateApiArmorAuthPolicy(ctx, p)
+	result, err := r.cli.CreateApiArmorAuthPolicy(ctx, requestBody(&plan, p))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create api armor auth policy", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -112,7 +114,7 @@ func (r *ApiArmorAuthPolicyResource) Read(ctx context.Context, req resource.Read
 	}
 
 	state.fromAPI(ctx, p)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -125,14 +127,16 @@ func (r *ApiArmorAuthPolicyResource) Update(ctx context.Context, req resource.Up
 	}
 
 	p := plan.toAPI(ctx)
-	result, err := r.cli.UpdateApiArmorAuthPolicy(ctx, int(plan.ID.ValueInt64()), p)
+	result, err := r.cli.UpdateApiArmorAuthPolicy(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, p))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update api armor auth policy", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -145,7 +149,7 @@ func (r *ApiArmorAuthPolicyResource) Delete(ctx context.Context, req resource.De
 	}
 
 	err := r.cli.DeleteApiArmorAuthPolicy(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete api armor auth policy", err.Error())
 		return
 	}

@@ -50,6 +50,7 @@ func (r *PageProtectSettingsResource) Schema(_ context.Context, _ resource.Schem
 			"id": schema.StringAttribute{
 				Description: "Fixed singleton identifier.",
 				Computed:    true,
+				PlanModifiers: keepStringState,
 			},
 			"monitoring_enabled":              boolAttr("Enable monitoring.", false),
 			"change_detection_enabled":        boolAttr("Enable change detection.", false),
@@ -81,15 +82,17 @@ func (r *PageProtectSettingsResource) Create(ctx context.Context, req resource.C
 
 	// Singleton: try GET first; if it exists, PUT, otherwise PUT to create.
 	s := plan.toAPI(ctx)
-	result, err := r.cli.UpdatePageProtectSettings(ctx, s)
+	result, err := r.cli.UpdatePageProtectSettings(ctx, requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to set page protect settings", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
 	plan.ID = types.StringValue(pageProtectSettingsID)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -113,7 +116,7 @@ func (r *PageProtectSettingsResource) Read(ctx context.Context, req resource.Rea
 
 	state.fromAPI(ctx, s)
 	state.ID = types.StringValue(pageProtectSettingsID)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -126,15 +129,17 @@ func (r *PageProtectSettingsResource) Update(ctx context.Context, req resource.U
 	}
 
 	s := plan.toAPI(ctx)
-	result, err := r.cli.UpdatePageProtectSettings(ctx, s)
+	result, err := r.cli.UpdatePageProtectSettings(ctx, requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update page protect settings", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
 	plan.ID = types.StringValue(pageProtectSettingsID)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 

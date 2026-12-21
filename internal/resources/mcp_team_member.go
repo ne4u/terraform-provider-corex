@@ -47,6 +47,7 @@ func (r *McpTeamMemberResource) Schema(_ context.Context, _ resource.SchemaReque
 			"id": schema.StringAttribute{
 				Description: "Composite ID in the format {team_id}:{user_id}.",
 				Computed:    true,
+				PlanModifiers: keepStringState,
 			},
 			"team_id": teamIDAttr,
 			"user_id": userIDAttr,
@@ -76,7 +77,7 @@ func (r *McpTeamMemberResource) Create(ctx context.Context, req resource.CreateR
 	}
 
 	plan.ID = types.StringValue(fmt.Sprintf("%d:%d", teamID, userID))
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -114,7 +115,7 @@ func (r *McpTeamMemberResource) Read(ctx context.Context, req resource.ReadReque
 	}
 
 	state.ID = types.StringValue(fmt.Sprintf("%d:%d", teamID, userID))
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -134,7 +135,7 @@ func (r *McpTeamMemberResource) Delete(ctx context.Context, req resource.DeleteR
 	userID := int(state.UserID.ValueInt64())
 
 	err := r.cli.RemoveMcpTeamMember(ctx, teamID, userID)
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to remove MCP team member", err.Error())
 		return
 	}

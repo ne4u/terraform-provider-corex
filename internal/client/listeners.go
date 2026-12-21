@@ -50,23 +50,23 @@ func (c *Client) GetListener(ctx context.Context, id int) (*Listener, error) {
 }
 
 // CreateListener creates a new listener and applies the HAProxy config.
-func (c *Client) CreateListener(ctx context.Context, l *Listener) (*Listener, error) {
+func (c *Client) CreateListener(ctx context.Context, l interface{}) (*Listener, error) {
 	var result Listener
 	err := c.CreateWithApply(ctx, "/listeners", l, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // UpdateListener updates an existing listener and applies the HAProxy config.
-func (c *Client) UpdateListener(ctx context.Context, id int, l *Listener) (*Listener, error) {
+func (c *Client) UpdateListener(ctx context.Context, id int, l interface{}) (*Listener, error) {
 	var result Listener
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/listeners/%d", id), l, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // DeleteListener deletes a listener and applies the HAProxy config.

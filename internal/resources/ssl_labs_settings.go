@@ -41,6 +41,7 @@ func (r *SslLabsSettingsResource) Schema(_ context.Context, _ resource.SchemaReq
 			"id": schema.StringAttribute{
 				Description: "Certificate ID (as string) identifying this singleton.",
 				Computed:    true,
+				PlanModifiers: keepStringState,
 			},
 			"cert_id": schema.Int64Attribute{
 				Description: "Certificate ID these settings apply to.",
@@ -68,15 +69,17 @@ func (r *SslLabsSettingsResource) Create(ctx context.Context, req resource.Creat
 
 	certID := int(plan.CertID.ValueInt64())
 	s := plan.toAPI()
-	result, err := r.cli.UpdateSslLabsSettings(ctx, certID, s)
+	result, err := r.cli.UpdateSslLabsSettings(ctx, certID, requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to set ssl labs settings", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
 	plan.ID = types.StringValue(strconv.Itoa(certID))
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -106,7 +109,7 @@ func (r *SslLabsSettingsResource) Read(ctx context.Context, req resource.ReadReq
 	state.CertID = types.Int64Value(int64(certID))
 	state.fromAPI(s)
 	state.ID = types.StringValue(strconv.Itoa(certID))
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -120,15 +123,17 @@ func (r *SslLabsSettingsResource) Update(ctx context.Context, req resource.Updat
 
 	certID := int(plan.CertID.ValueInt64())
 	s := plan.toAPI()
-	result, err := r.cli.UpdateSslLabsSettings(ctx, certID, s)
+	result, err := r.cli.UpdateSslLabsSettings(ctx, certID, requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update ssl labs settings", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
 	plan.ID = types.StringValue(strconv.Itoa(certID))
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 

@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"time"
 )
 
@@ -42,7 +43,7 @@ func (c *Client) GetCaptchaSettings(ctx context.Context) (*CaptchaSettings, erro
 	return &s, nil
 }
 
-func (c *Client) UpdateCaptchaSettings(ctx context.Context, s *CaptchaSettings) (*CaptchaSettings, error) {
+func (c *Client) UpdateCaptchaSettings(ctx context.Context, s interface{}) (*CaptchaSettings, error) {
 	var result CaptchaSettings
 	err := c.Put(ctx, "/captcha/settings", s, &result)
 	if err != nil {
@@ -61,31 +62,31 @@ func (c *Client) ListCaptchaKeys(ctx context.Context) ([]CaptchaKey, error) {
 
 func (c *Client) GetCaptchaKey(ctx context.Context, siteKey string) (*CaptchaKey, error) {
 	var k CaptchaKey
-	err := c.Get(ctx, fmt.Sprintf("/captcha/keys/%s", siteKey), &k)
+	err := c.Get(ctx, fmt.Sprintf("/captcha/keys/%s", url.PathEscape(siteKey)), &k)
 	if err != nil {
 		return nil, err
 	}
 	return &k, nil
 }
 
-func (c *Client) CreateCaptchaKey(ctx context.Context, k *CaptchaKey) (*CaptchaKey, error) {
+func (c *Client) CreateCaptchaKey(ctx context.Context, k interface{}) (*CaptchaKey, error) {
 	var result CaptchaKey
 	err := c.CreateWithApply(ctx, "/captcha/keys", k, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
-func (c *Client) UpdateCaptchaKey(ctx context.Context, siteKey string, k *CaptchaKey) (*CaptchaKey, error) {
+func (c *Client) UpdateCaptchaKey(ctx context.Context, siteKey string, k interface{}) (*CaptchaKey, error) {
 	var result CaptchaKey
-	err := c.UpdateWithApply(ctx, fmt.Sprintf("/captcha/keys/%s/config", siteKey), k, &result)
-	if err != nil {
+	err := c.UpdateWithApply(ctx, fmt.Sprintf("/captcha/keys/%s/config", url.PathEscape(siteKey)), k, &result)
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 func (c *Client) DeleteCaptchaKey(ctx context.Context, siteKey string) error {
-	return c.DeleteWithApply(ctx, fmt.Sprintf("/captcha/keys/%s", siteKey))
+	return c.DeleteWithApply(ctx, fmt.Sprintf("/captcha/keys/%s", url.PathEscape(siteKey)))
 }

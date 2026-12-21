@@ -72,7 +72,7 @@ func (r *VectorSourcesResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 	plan.ID = types.Int64Value(vectorSourcesID)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(setState(ctx, &resp.State, &plan)...)
 }
 
 // Read keeps the configured values: reporting the derived sources here would
@@ -84,7 +84,7 @@ func (r *VectorSourcesResource) Read(ctx context.Context, req resource.ReadReque
 		return
 	}
 	state.ID = types.Int64Value(vectorSourcesID)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(setState(ctx, &resp.State, &state)...)
 }
 
 func (r *VectorSourcesResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -98,7 +98,7 @@ func (r *VectorSourcesResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 	plan.ID = types.Int64Value(vectorSourcesID)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(setState(ctx, &resp.State, &plan)...)
 }
 
 // Delete only removes the resource from state; sources follow the sinks.

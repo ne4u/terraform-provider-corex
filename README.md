@@ -217,6 +217,29 @@ Attributes added alongside these (`corex_rate_limit` `algorithm`/`consistency`,
 `corex_waf_rule` `rate_*`, backend HSTS) are optional. When left unset, the
 provider sends the coreX default and keeps them out of plans.
 
+## Optional attributes
+
+Most optional attributes are optional and computed. When one is left out of
+configuration, the provider doesn't send it: coreX applies its default on
+create and keeps the current value on update, and the value coreX stores
+shows in state. Removing such an attribute from configuration keeps its
+current value; set it explicitly to change it back.
+
+The exceptions reset to the coreX default when removed from configuration:
+backend HSTS settings, `corex_rate_limit` `algorithm`/`consistency`,
+`corex_waf_rule` `rate_*`, `corex_fcgi_app` `mpxs_conns`/`max_reqs`, and
+`corex_vector_sink` `source`/`enabled`.
+
+Nested lists that other resources can also manage (security list `entries`,
+`corex_api_armor_api_key_list` `entries`, `corex_backend` `haproxy_options`,
+`corex_backend_rule` `conditions`, `corex_ha_config` `haproxy_instances` and
+`keepalived`) are only managed when set. An empty list clears them; leaving
+the attribute out leaves them alone.
+
+Write-only values (certificate `key`/`fullchain`/`chain`/`dns_credentials`,
+captcha secrets, HA passwords) are never returned by coreX, so changes made
+outside Terraform don't show up in plans.
+
 ## Development
 
 ```bash

@@ -82,7 +82,7 @@ func (c *Client) GetApiArmorSettings(ctx context.Context) (*ApiArmorSettings, er
 	return &s, nil
 }
 
-func (c *Client) UpdateApiArmorSettings(ctx context.Context, s *ApiArmorSettings) (*ApiArmorSettings, error) {
+func (c *Client) UpdateApiArmorSettings(ctx context.Context, s interface{}) (*ApiArmorSettings, error) {
 	var result ApiArmorSettings
 	err := c.Put(ctx, "/api-armor/settings", s, &result)
 	if err != nil {
@@ -108,22 +108,22 @@ func (c *Client) GetApiArmorAuthPolicy(ctx context.Context, id int) (*ApiArmorAu
 	return &p, nil
 }
 
-func (c *Client) CreateApiArmorAuthPolicy(ctx context.Context, p *ApiArmorAuthPolicy) (*ApiArmorAuthPolicy, error) {
+func (c *Client) CreateApiArmorAuthPolicy(ctx context.Context, p interface{}) (*ApiArmorAuthPolicy, error) {
 	var result ApiArmorAuthPolicy
 	err := c.CreateWithApply(ctx, "/api-armor/auth-policies", p, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
-func (c *Client) UpdateApiArmorAuthPolicy(ctx context.Context, id int, p *ApiArmorAuthPolicy) (*ApiArmorAuthPolicy, error) {
+func (c *Client) UpdateApiArmorAuthPolicy(ctx context.Context, id int, p interface{}) (*ApiArmorAuthPolicy, error) {
 	var result ApiArmorAuthPolicy
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/api-armor/auth-policies/%d", id), p, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 func (c *Client) DeleteApiArmorAuthPolicy(ctx context.Context, id int) error {
@@ -149,10 +149,11 @@ func (c *Client) GetApiArmorApiKeyList(ctx context.Context, id int) (*ApiArmorAp
 
 // apiKeyListRequest is the request body for create/update. The API expects
 // entries as a list of strings (not the entry objects returned on read).
+// Nil fields are left out, so the server keeps their current values.
 type apiKeyListRequest struct {
-	Name        string   `json:"name"`
-	Description *string  `json:"description"`
-	Entries     []string `json:"entries"`
+	Name        string    `json:"name"`
+	Description *string   `json:"description,omitempty"`
+	Entries     *[]string `json:"entries,omitempty"`
 }
 
 func (c *Client) CreateApiArmorApiKeyList(ctx context.Context, l *ApiArmorApiKeyList) (*ApiArmorApiKeyList, error) {
@@ -163,10 +164,10 @@ func (c *Client) CreateApiArmorApiKeyList(ctx context.Context, l *ApiArmorApiKey
 	}
 	var result ApiArmorApiKeyList
 	err := c.CreateWithApply(ctx, "/api-armor/api-key-lists", body, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 func (c *Client) UpdateApiArmorApiKeyList(ctx context.Context, id int, l *ApiArmorApiKeyList) (*ApiArmorApiKeyList, error) {
@@ -177,22 +178,24 @@ func (c *Client) UpdateApiArmorApiKeyList(ctx context.Context, id int, l *ApiArm
 	}
 	var result ApiArmorApiKeyList
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/api-armor/api-key-lists/%d", id), body, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
-// apiKeyEntryValues extracts the value strings from a list of API key entries.
-func apiKeyEntryValues(entries []ApiKeyEntry) []string {
+// apiKeyEntryValues extracts the value strings from a list of API key
+// entries. Nil (entries not managed here) yields nil, so the existing keys
+// are kept rather than replaced with an empty list.
+func apiKeyEntryValues(entries []ApiKeyEntry) *[]string {
 	if entries == nil {
-		return []string{}
+		return nil
 	}
 	out := make([]string, 0, len(entries))
 	for _, e := range entries {
 		out = append(out, e.Value)
 	}
-	return out
+	return &out
 }
 
 func (c *Client) DeleteApiArmorApiKeyList(ctx context.Context, id int) error {
@@ -216,13 +219,13 @@ func (c *Client) GetApiArmorOpenApiSpec(ctx context.Context, id int) (*ApiArmorO
 	return &s, nil
 }
 
-func (c *Client) CreateApiArmorOpenApiSpec(ctx context.Context, s *ApiArmorOpenApiSpec) (*ApiArmorOpenApiSpec, error) {
+func (c *Client) CreateApiArmorOpenApiSpec(ctx context.Context, s interface{}) (*ApiArmorOpenApiSpec, error) {
 	var result ApiArmorOpenApiSpec
 	err := c.CreateWithApply(ctx, "/api-armor/specs", s, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 func (c *Client) DeleteApiArmorOpenApiSpec(ctx context.Context, id int) error {

@@ -41,23 +41,23 @@ func (c *Client) GetUser(ctx context.Context, id int) (*User, error) {
 }
 
 // CreateUser creates a new user.
-func (c *Client) CreateUser(ctx context.Context, u *User) (*User, error) {
+func (c *Client) CreateUser(ctx context.Context, u interface{}) (*User, error) {
 	var result User
 	err := c.CreateWithApply(ctx, "/users", u, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // UpdateUser updates a user by ID.
-func (c *Client) UpdateUser(ctx context.Context, id int, u *User) (*User, error) {
+func (c *Client) UpdateUser(ctx context.Context, id int, u interface{}) (*User, error) {
 	var result User
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/users/%d", id), u, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // DeleteUser deletes a user by ID.

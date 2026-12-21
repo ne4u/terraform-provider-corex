@@ -48,6 +48,7 @@ func (r *CaptchaSettingsResource) Schema(_ context.Context, _ resource.SchemaReq
 			"id": schema.StringAttribute{
 				Description: "Fixed singleton identifier.",
 				Computed:    true,
+				PlanModifiers: keepStringState,
 			},
 			"captcha_provider":      stringAttr("Captcha provider (cap, recaptcha, turnstile).", false),
 			"cap_site_key":          stringAttr("Cap site key.", false),
@@ -76,15 +77,17 @@ func (r *CaptchaSettingsResource) Create(ctx context.Context, req resource.Creat
 	}
 
 	s := plan.toAPI()
-	result, err := r.cli.UpdateCaptchaSettings(ctx, s)
+	result, err := r.cli.UpdateCaptchaSettings(ctx, requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to set captcha settings", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
 	plan.ID = types.StringValue(captchaSettingsID)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -108,7 +111,7 @@ func (r *CaptchaSettingsResource) Read(ctx context.Context, req resource.ReadReq
 
 	state.fromAPI(s)
 	state.ID = types.StringValue(captchaSettingsID)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -121,15 +124,17 @@ func (r *CaptchaSettingsResource) Update(ctx context.Context, req resource.Updat
 	}
 
 	s := plan.toAPI()
-	result, err := r.cli.UpdateCaptchaSettings(ctx, s)
+	result, err := r.cli.UpdateCaptchaSettings(ctx, requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update captcha settings", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
 	plan.ID = types.StringValue(captchaSettingsID)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -183,9 +188,9 @@ func (m *captchaSettingsModel) fromAPI(s *client.CaptchaSettings) {
 	}
 	if s.CapSecret != nil {
 		m.CapSecret = types.StringValue(*s.CapSecret)
-	} else {
-		m.CapSecret = types.StringNull()
 	}
+	// Secrets are write-only: the API never returns them, so the
+	// configured value is kept.
 	if s.RecaptchaSiteKey != nil {
 		m.RecaptchaSiteKey = types.StringValue(*s.RecaptchaSiteKey)
 	} else {
@@ -193,9 +198,9 @@ func (m *captchaSettingsModel) fromAPI(s *client.CaptchaSettings) {
 	}
 	if s.RecaptchaSecret != nil {
 		m.RecaptchaSecret = types.StringValue(*s.RecaptchaSecret)
-	} else {
-		m.RecaptchaSecret = types.StringNull()
 	}
+	// Secrets are write-only: the API never returns them, so the
+	// configured value is kept.
 	if s.TurnstileSiteKey != nil {
 		m.TurnstileSiteKey = types.StringValue(*s.TurnstileSiteKey)
 	} else {
@@ -203,7 +208,7 @@ func (m *captchaSettingsModel) fromAPI(s *client.CaptchaSettings) {
 	}
 	if s.TurnstileSecret != nil {
 		m.TurnstileSecret = types.StringValue(*s.TurnstileSecret)
-	} else {
-		m.TurnstileSecret = types.StringNull()
 	}
+	// Secrets are write-only: the API never returns them, so the
+	// configured value is kept.
 }

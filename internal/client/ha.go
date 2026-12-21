@@ -69,11 +69,11 @@ func (c *Client) GetHaConfig(ctx context.Context) (*HaConfig, error) {
 	return &cfg, nil
 }
 
-func (c *Client) UpdateHaConfig(ctx context.Context, cfg *HaConfig) (*HaConfig, error) {
+func (c *Client) UpdateHaConfig(ctx context.Context, cfg interface{}) (*HaConfig, error) {
 	var result HaConfig
 	err := c.UpdateWithApply(ctx, "/ha/config", cfg, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }

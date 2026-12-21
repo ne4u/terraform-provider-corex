@@ -67,8 +67,8 @@ func (r *RateLimitResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"duration_seconds": intAttr("Duration of the action in seconds.", false),
 			"expression":       stringAttr("Match expression.", false),
 			"rate_key":         stringAttr("Rate key (source_ip/etc.).", false),
-			"algorithm":        stringAttr("Rate limiting algorithm (sliding/gcra).", false),
-			"consistency":      stringAttr("HA counter consistency mode (strict/local).", false),
+			"algorithm":        stringAttrDefaulted("Rate limiting algorithm (sliding/gcra)."),
+			"consistency":      stringAttrDefaulted("HA counter consistency mode (strict/local)."),
 		},
 	}
 }
@@ -86,14 +86,16 @@ func (r *RateLimitResource) Create(ctx context.Context, req resource.CreateReque
 	}
 
 	rl := plan.toAPI()
-	result, err := r.cli.CreateRateLimit(ctx, rl)
+	result, err := r.cli.CreateRateLimit(ctx, requestBody(&plan, rl, "algorithm", "consistency"))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create rate limit", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -116,7 +118,7 @@ func (r *RateLimitResource) Read(ctx context.Context, req resource.ReadRequest, 
 	}
 
 	state.fromAPI(rl)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -129,14 +131,16 @@ func (r *RateLimitResource) Update(ctx context.Context, req resource.UpdateReque
 	}
 
 	rl := plan.toAPI()
-	result, err := r.cli.UpdateRateLimit(ctx, int(plan.ID.ValueInt64()), rl)
+	result, err := r.cli.UpdateRateLimit(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, rl, "algorithm", "consistency"))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update rate limit", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -149,7 +153,7 @@ func (r *RateLimitResource) Delete(ctx context.Context, req resource.DeleteReque
 	}
 
 	err := r.cli.DeleteRateLimit(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete rate limit", err.Error())
 		return
 	}

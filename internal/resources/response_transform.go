@@ -79,14 +79,16 @@ func (r *ResponseTransformResource) Create(ctx context.Context, req resource.Cre
 	}
 
 	t := plan.toAPI(ctx)
-	result, err := r.cli.CreateResponseTransform(ctx, t)
+	result, err := r.cli.CreateResponseTransform(ctx, requestBody(&plan, t))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create response transform", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -109,7 +111,7 @@ func (r *ResponseTransformResource) Read(ctx context.Context, req resource.ReadR
 	}
 
 	state.fromAPI(ctx, t)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -122,14 +124,16 @@ func (r *ResponseTransformResource) Update(ctx context.Context, req resource.Upd
 	}
 
 	t := plan.toAPI(ctx)
-	result, err := r.cli.UpdateResponseTransform(ctx, int(plan.ID.ValueInt64()), t)
+	result, err := r.cli.UpdateResponseTransform(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, t))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update response transform", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -142,7 +146,7 @@ func (r *ResponseTransformResource) Delete(ctx context.Context, req resource.Del
 	}
 
 	err := r.cli.DeleteResponseTransform(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete response transform", err.Error())
 		return
 	}

@@ -50,26 +50,28 @@ func (c *Client) GetVectorSink(ctx context.Context, id int) (*VectorSink, error)
 			return &sinks[i], nil
 		}
 	}
-	return nil, fmt.Errorf("API error (HTTP 404): vector sink %d not found", id)
+	return nil, &APIError{StatusCode: 404, Detail: fmt.Sprintf("vector sink %d not found", id)}
 }
 
 // CreateVectorSink creates a Vector sink and applies the config, which
 // regenerates vector.toml.
-func (c *Client) CreateVectorSink(ctx context.Context, s *VectorSink) (*VectorSink, error) {
+func (c *Client) CreateVectorSink(ctx context.Context, s interface{}) (*VectorSink, error) {
 	var result VectorSink
-	if err := c.CreateWithApply(ctx, "/vector/sinks", s, &result); err != nil {
+	err := c.CreateWithApply(ctx, "/vector/sinks", s, &result)
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // UpdateVectorSink replaces a Vector sink by ID and applies the config.
-func (c *Client) UpdateVectorSink(ctx context.Context, id int, s *VectorSink) (*VectorSink, error) {
+func (c *Client) UpdateVectorSink(ctx context.Context, id int, s interface{}) (*VectorSink, error) {
 	var result VectorSink
-	if err := c.UpdateWithApply(ctx, fmt.Sprintf("/vector/sinks/%d", id), s, &result); err != nil {
+	err := c.UpdateWithApply(ctx, fmt.Sprintf("/vector/sinks/%d", id), s, &result)
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // DeleteVectorSink deletes a Vector sink by ID and applies the config.

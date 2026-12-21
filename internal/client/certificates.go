@@ -45,22 +45,22 @@ func (c *Client) GetCertificate(ctx context.Context, id int) (*Certificate, erro
 	return &cert, nil
 }
 
-func (c *Client) CreateCertificate(ctx context.Context, cert *Certificate) (*Certificate, error) {
+func (c *Client) CreateCertificate(ctx context.Context, cert interface{}) (*Certificate, error) {
 	var result Certificate
 	err := c.CreateWithApply(ctx, "/certificates", cert, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
-func (c *Client) UpdateCertificate(ctx context.Context, id int, cert *Certificate) (*Certificate, error) {
+func (c *Client) UpdateCertificate(ctx context.Context, id int, cert interface{}) (*Certificate, error) {
 	var result Certificate
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/certificates/%d", id), cert, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 func (c *Client) DeleteCertificate(ctx context.Context, id int) error {

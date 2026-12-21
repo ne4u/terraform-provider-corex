@@ -40,6 +40,7 @@ func (r *McpAlertConfigResource) Schema(_ context.Context, _ resource.SchemaRequ
 			"id": schema.StringAttribute{
 				Description: "Singleton identifier, always \"mcp-alerts\".",
 				Computed:    true,
+				PlanModifiers: keepStringState,
 			},
 			"webhook_url": stringAttr("Webhook URL for alert notifications.", false),
 			"thresholds":  mapIntAttr("Alert thresholds (event_type → count).", false),
@@ -60,15 +61,17 @@ func (r *McpAlertConfigResource) Create(ctx context.Context, req resource.Create
 	}
 
 	cfg := plan.toAPI(ctx)
-	result, err := r.cli.UpdateMcpAlertConfig(ctx, cfg)
+	result, err := r.cli.UpdateMcpAlertConfig(ctx, requestBody(&plan, cfg))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create MCP alert config", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
 	plan.ID = types.StringValue(mcpAlertConfigID)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -92,7 +95,7 @@ func (r *McpAlertConfigResource) Read(ctx context.Context, req resource.ReadRequ
 
 	state.fromAPI(ctx, cfg)
 	state.ID = types.StringValue(mcpAlertConfigID)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -105,15 +108,17 @@ func (r *McpAlertConfigResource) Update(ctx context.Context, req resource.Update
 	}
 
 	cfg := plan.toAPI(ctx)
-	result, err := r.cli.UpdateMcpAlertConfig(ctx, cfg)
+	result, err := r.cli.UpdateMcpAlertConfig(ctx, requestBody(&plan, cfg))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update MCP alert config", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
 	plan.ID = types.StringValue(mcpAlertConfigID)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 

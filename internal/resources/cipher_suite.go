@@ -68,14 +68,16 @@ func (r *CipherSuiteResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	s := plan.toAPI(ctx)
-	result, err := r.cli.CreateCipherSuite(ctx, s)
+	result, err := r.cli.CreateCipherSuite(ctx, requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create cipher suite", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -98,7 +100,7 @@ func (r *CipherSuiteResource) Read(ctx context.Context, req resource.ReadRequest
 	}
 
 	state.fromAPI(ctx, s)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -111,14 +113,16 @@ func (r *CipherSuiteResource) Update(ctx context.Context, req resource.UpdateReq
 	}
 
 	s := plan.toAPI(ctx)
-	result, err := r.cli.UpdateCipherSuite(ctx, int(plan.ID.ValueInt64()), s)
+	result, err := r.cli.UpdateCipherSuite(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update cipher suite", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -131,7 +135,7 @@ func (r *CipherSuiteResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 
 	err := r.cli.DeleteCipherSuite(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete cipher suite", err.Error())
 		return
 	}

@@ -64,14 +64,16 @@ func (r *PageProtectScriptResource) Create(ctx context.Context, req resource.Cre
 	}
 
 	s := plan.toAPI()
-	result, err := r.cli.CreatePageProtectScript(ctx, s)
+	result, err := r.cli.CreatePageProtectScript(ctx, requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create page protect script", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -94,7 +96,7 @@ func (r *PageProtectScriptResource) Read(ctx context.Context, req resource.ReadR
 	}
 
 	state.fromAPI(s)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -107,14 +109,16 @@ func (r *PageProtectScriptResource) Update(ctx context.Context, req resource.Upd
 	}
 
 	s := plan.toAPI()
-	result, err := r.cli.UpdatePageProtectScript(ctx, int(plan.ID.ValueInt64()), s)
+	result, err := r.cli.UpdatePageProtectScript(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update page protect script", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -127,7 +131,7 @@ func (r *PageProtectScriptResource) Delete(ctx context.Context, req resource.Del
 	}
 
 	err := r.cli.DeletePageProtectScript(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete page protect script", err.Error())
 		return
 	}

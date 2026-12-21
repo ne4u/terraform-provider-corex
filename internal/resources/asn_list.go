@@ -45,14 +45,14 @@ func (r *AsnListResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"name":        stringAttr("List name.", true),
 			"description": stringAttr("Optional description.", false),
 			"entries": schema.ListNestedAttribute{
-				Description: "Inline entries for this list. When set, replaces all existing entries.",
+				Description: "Inline entries for this list. When set, replaces all existing entries (an empty list removes them all). When omitted, entries are not managed by this resource.",
 				Optional:    true,
 				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
+					Attributes: nestedAttrs(map[string]schema.Attribute{
 						"id":    idAttr(),
 						"value": stringAttr("Entry value.", true),
 						"note":  stringAttr("Optional note.", false),
-					},
+					}),
 				},
 			},
 		},
@@ -72,14 +72,16 @@ func (r *AsnListResource) Create(ctx context.Context, req resource.CreateRequest
 	}
 
 	body := plan.toAPI()
-	result, err := r.cli.CreateSecurityList(ctx, "asn", body)
+	result, err := r.cli.CreateSecurityList(ctx, "asn", requestBody(&plan, body))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create asn list", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -102,7 +104,7 @@ func (r *AsnListResource) Read(ctx context.Context, req resource.ReadRequest, re
 	}
 
 	state.fromAPI(l)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -115,14 +117,16 @@ func (r *AsnListResource) Update(ctx context.Context, req resource.UpdateRequest
 	}
 
 	body := plan.toAPI()
-	result, err := r.cli.UpdateSecurityList(ctx, "asn", int(plan.ID.ValueInt64()), body)
+	result, err := r.cli.UpdateSecurityList(ctx, "asn", int(plan.ID.ValueInt64()), requestBody(&plan, body))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update asn list", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -135,7 +139,7 @@ func (r *AsnListResource) Delete(ctx context.Context, req resource.DeleteRequest
 	}
 
 	err := r.cli.DeleteSecurityList(ctx, "asn", int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete asn list", err.Error())
 		return
 	}
@@ -171,7 +175,7 @@ func (m *asnListModel) toAPI() *client.SecurityList {
 	if !m.Description.IsNull() {
 		l.Description = stringPtr(m.Description.ValueString())
 	}
-	if len(m.Entries) > 0 {
+	if m.Entries != nil {
 		entries := make([]client.SecurityListEntry, 0, len(m.Entries))
 		for _, e := range m.Entries {
 			entry := client.SecurityListEntry{Value: e.Value.ValueString()}
@@ -191,8 +195,12 @@ func (m *asnListModel) fromAPI(l *client.SecurityList) {
 	m.Name = types.StringValue(l.Name)
 	if l.Description != nil {
 		m.Description = types.StringValue(*l.Description)
+	} else {
+		m.Description = types.StringNull()
 	}
-	if len(l.Entries) > 0 {
+	// Entries are only tracked when configured here; they may be managed
+	// by separate list entry resources instead.
+	if m.Entries != nil {
 		entries := make([]securityListEntryModel, 0, len(l.Entries))
 		for _, e := range l.Entries {
 			em := securityListEntryModel{

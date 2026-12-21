@@ -47,17 +47,13 @@ func (r *GlobalOptionsResource) Schema(_ context.Context, _ resource.SchemaReque
 			"id": schema.StringAttribute{
 				Description: "Fixed singleton identifier.",
 				Computed:    true,
+				PlanModifiers: keepStringState,
 			},
 			"options": schema.ListNestedAttribute{
 				Description: "Global HAProxy options.",
 				Required:    true,
 				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"target":    stringAttr("Option target (global).", false),
-						"directive": stringAttr("HAProxy directive.", false),
-						"value":     stringAttr("Directive value.", false),
-						"enabled":   boolAttr("Whether this option is enabled.", false),
-					},
+					Attributes: haproxyOptionAttrs(),
 				},
 			},
 		},
@@ -77,15 +73,17 @@ func (r *GlobalOptionsResource) Create(ctx context.Context, req resource.CreateR
 	}
 
 	opts := plan.toAPI()
-	result, err := r.cli.UpdateGlobalOptions(ctx, opts)
+	result, err := r.cli.UpdateGlobalOptions(ctx, requestItems(plan.Options, opts))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to set global options", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
 	plan.ID = types.StringValue(globalOptionsID)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -109,7 +107,7 @@ func (r *GlobalOptionsResource) Read(ctx context.Context, req resource.ReadReque
 
 	state.fromAPI(opts)
 	state.ID = types.StringValue(globalOptionsID)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -122,15 +120,17 @@ func (r *GlobalOptionsResource) Update(ctx context.Context, req resource.UpdateR
 	}
 
 	opts := plan.toAPI()
-	result, err := r.cli.UpdateGlobalOptions(ctx, opts)
+	result, err := r.cli.UpdateGlobalOptions(ctx, requestItems(plan.Options, opts))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update global options", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
 	plan.ID = types.StringValue(globalOptionsID)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -145,8 +145,24 @@ func (r *GlobalOptionsResource) ImportState(ctx context.Context, _ resource.Impo
 }
 
 func (m *globalOptionsModel) toAPI() []client.HaproxyOption {
-	opts := make([]client.HaproxyOption, 0, len(m.Options))
-	for _, o := range m.Options {
+	return haproxyOptionsToAPI(m.Options)
+}
+
+// haproxyOptionAttrs is the nested schema for a raw HAProxy option, shared
+// by corex_global_options and corex_backend. Unset target/enabled take the
+// server defaults ("section", true).
+func haproxyOptionAttrs() map[string]schema.Attribute {
+	return nestedAttrs(map[string]schema.Attribute{
+		"target":    stringAttr("Option target: section (default) or bind.", false),
+		"directive": stringAttr("HAProxy directive.", true),
+		"value":     stringAttr("Directive value.", true),
+		"enabled":   boolAttr("Whether this option is enabled (default true).", false),
+	})
+}
+
+func haproxyOptionsToAPI(models []haproxyOptionModel) []client.HaproxyOption {
+	opts := make([]client.HaproxyOption, 0, len(models))
+	for _, o := range models {
 		opts = append(opts, client.HaproxyOption{
 			Target:    o.Target.ValueString(),
 			Directive: o.Directive.ValueString(),
@@ -157,7 +173,7 @@ func (m *globalOptionsModel) toAPI() []client.HaproxyOption {
 	return opts
 }
 
-func (m *globalOptionsModel) fromAPI(opts []client.HaproxyOption) {
+func haproxyOptionsFromAPI(opts []client.HaproxyOption) []haproxyOptionModel {
 	out := make([]haproxyOptionModel, 0, len(opts))
 	for _, o := range opts {
 		out = append(out, haproxyOptionModel{
@@ -167,5 +183,9 @@ func (m *globalOptionsModel) fromAPI(opts []client.HaproxyOption) {
 			Enabled:   types.BoolValue(o.Enabled),
 		})
 	}
-	m.Options = out
+	return out
+}
+
+func (m *globalOptionsModel) fromAPI(opts []client.HaproxyOption) {
+	m.Options = haproxyOptionsFromAPI(opts)
 }

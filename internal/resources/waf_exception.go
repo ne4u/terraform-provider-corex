@@ -77,14 +77,16 @@ func (r *WafExceptionResource) Create(ctx context.Context, req resource.CreateRe
 	}
 
 	e := plan.toAPI()
-	result, err := r.cli.CreateWafException(ctx, e)
+	result, err := r.cli.CreateWafException(ctx, requestBody(&plan, e))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create WAF exception", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -107,7 +109,7 @@ func (r *WafExceptionResource) Read(ctx context.Context, req resource.ReadReques
 	}
 
 	state.fromAPI(e)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -120,14 +122,16 @@ func (r *WafExceptionResource) Update(ctx context.Context, req resource.UpdateRe
 	}
 
 	e := plan.toAPI()
-	result, err := r.cli.UpdateWafException(ctx, int(plan.ID.ValueInt64()), e)
+	result, err := r.cli.UpdateWafException(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, e))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update WAF exception", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -140,7 +144,7 @@ func (r *WafExceptionResource) Delete(ctx context.Context, req resource.DeleteRe
 	}
 
 	err := r.cli.DeleteWafException(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete WAF exception", err.Error())
 		return
 	}
@@ -196,16 +200,24 @@ func (m *wafExceptionModel) fromAPI(e *client.WafException) {
 	m.Name = types.StringValue(e.Name)
 	if e.RuleID != nil {
 		m.RuleID = types.StringValue(*e.RuleID)
+	} else {
+		m.RuleID = types.StringNull()
 	}
 	if e.RuleTag != nil {
 		m.RuleTag = types.StringValue(*e.RuleTag)
+	} else {
+		m.RuleTag = types.StringNull()
 	}
 	if e.RuleMsg != nil {
 		m.RuleMsg = types.StringValue(*e.RuleMsg)
+	} else {
+		m.RuleMsg = types.StringNull()
 	}
 	m.Zone = types.StringValue(e.Zone)
 	if e.Variable != nil {
 		m.Variable = types.StringValue(*e.Variable)
+	} else {
+		m.Variable = types.StringNull()
 	}
 	m.Matcher = types.StringValue(e.Matcher)
 	m.Value = types.StringValue(e.Value)

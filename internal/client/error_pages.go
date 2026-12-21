@@ -38,23 +38,23 @@ func (c *Client) GetErrorPage(ctx context.Context, id int) (*ErrorPage, error) {
 }
 
 // CreateErrorPage creates a new error page and applies the HAProxy config.
-func (c *Client) CreateErrorPage(ctx context.Context, p *ErrorPage) (*ErrorPage, error) {
+func (c *Client) CreateErrorPage(ctx context.Context, p interface{}) (*ErrorPage, error) {
 	var result ErrorPage
 	err := c.CreateWithApply(ctx, "/error-pages", p, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // UpdateErrorPage updates an existing error page and applies the HAProxy config.
-func (c *Client) UpdateErrorPage(ctx context.Context, id int, p *ErrorPage) (*ErrorPage, error) {
+func (c *Client) UpdateErrorPage(ctx context.Context, id int, p interface{}) (*ErrorPage, error) {
 	var result ErrorPage
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/error-pages/%d", id), p, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // DeleteErrorPage deletes an error page and applies the HAProxy config.

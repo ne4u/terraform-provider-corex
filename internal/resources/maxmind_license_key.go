@@ -43,6 +43,7 @@ func (r *MaxmindLicenseKeyResource) Schema(_ context.Context, _ resource.SchemaR
 			"id": schema.StringAttribute{
 				Description: "Fixed singleton ID for the MaxMind license key.",
 				Computed:    true,
+				PlanModifiers: keepStringState,
 			},
 			"value": stringAttrSensitive("MaxMind license key.", true),
 		},
@@ -69,7 +70,7 @@ func (r *MaxmindLicenseKeyResource) Create(ctx context.Context, req resource.Cre
 	}
 
 	plan.ID = types.StringValue(maxmindKeyID)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -93,7 +94,7 @@ func (r *MaxmindLicenseKeyResource) Read(ctx context.Context, req resource.ReadR
 
 	state.ID = types.StringValue(maxmindKeyID)
 	state.Value = types.StringValue(mk.Value)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -113,7 +114,7 @@ func (r *MaxmindLicenseKeyResource) Update(ctx context.Context, req resource.Upd
 	}
 
 	plan.ID = types.StringValue(maxmindKeyID)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
