@@ -34,4 +34,10 @@ func TestApplyErrorIsNotNotFound(t *testing.T) {
 	if !IsApplyError(err) {
 		t.Error("IsApplyError")
 	}
+	if IsNotFound(err) {
+		t.Error("a 404 from the config apply must not look like a missing object")
+	}
+	if !IsNotFound(&APIError{StatusCode: 404}) {
+		t.Error("a plain 404 is not found")
+	}
 }

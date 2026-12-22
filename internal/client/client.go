@@ -49,8 +49,13 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("API error (HTTP %d): %s", e.StatusCode, e.Detail)
 }
 
-// IsNotFound reports whether err is an API 404.
+// IsNotFound reports whether err is an API 404 for the object itself. A 404
+// from the config apply (wrapped in ApplyError) does not count: the object
+// change succeeded but the running config may not reflect it yet.
 func IsNotFound(err error) bool {
+	if IsApplyError(err) {
+		return false
+	}
 	var apiErr *APIError
 	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound
 }

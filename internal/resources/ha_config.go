@@ -77,7 +77,7 @@ func (r *HaConfigResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			"ha_topology":         stringAttr("HA topology (single, active-passive, active-active).", false),
 			"haproxy_ha_replicas": intAttr("Number of HAProxy HA replicas.", false),
 			"valkey_ha_replicas":  intAttr("Number of Valkey HA replicas.", false),
-			"agent_ha_replicas":   intAttr("Number of policy-agent HA replicas.", false),
+			"agent_ha_replicas":   intAttrDefaulted("Number of policy-agent HA replicas. When unset, the current value is left unchanged."),
 			"coraza_ha_replicas": schema.Int64Attribute{
 				Description:        "Deprecated alias for agent_ha_replicas (legacy coraza-spoa naming). Prefer agent_ha_replicas.",
 				Optional:           true,
@@ -283,8 +283,9 @@ func (m *haConfigModel) fromAPI(ctx context.Context, cfg *client.HaConfig) {
 	m.HaTopology = types.StringValue(cfg.HaTopology)
 	m.HaproxyHaReplicas = types.Int64Value(int64(cfg.HaproxyHaReplicas))
 	m.ValkeyHaReplicas = types.Int64Value(int64(cfg.ValkeyHaReplicas))
-	// Only populate the attribute(s) already in state — setting an Optional
-	// attribute the user never configured produces a perpetual diff.
+	// Only populate the attribute(s) that are configured. Both are plain
+	// Optional (not Computed), so an unset one stays null and the configured
+	// one always decides the replica count sent on update.
 	if v, ok := cfg.AgentReplicas(); ok {
 		if !m.AgentHaReplicas.IsNull() {
 			m.AgentHaReplicas = types.Int64Value(int64(v))

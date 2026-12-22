@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/ne4u/terraform-provider-corex/internal/client"
 )
@@ -170,6 +171,46 @@ func TestNotFoundUsesStatusCode(t *testing.T) {
 	}
 	if notFound(&client.ApplyError{Err: &client.APIError{StatusCode: 500}}) {
 		t.Error("apply errors are not not-found")
+	}
+	if notFound(&client.ApplyError{Err: &client.APIError{StatusCode: 404}}) {
+		t.Error("a 404 from the config apply must not drop the resource from state")
+	}
+}
+
+func TestHaReplicasAliasDecidesUpdate(t *testing.T) {
+	// If agent_ha_replicas were Computed it would be unknown on create, get
+	// filled from the API and then win over the alias on every later update.
+	var sr resource.SchemaResponse
+	(&HaConfigResource{}).Schema(context.Background(), resource.SchemaRequest{}, &sr)
+	for _, name := range []string{"agent_ha_replicas", "coraza_ha_replicas"} {
+		if sr.Schema.Attributes[name].IsComputed() {
+			t.Fatalf("%s must not be computed", name)
+		}
+	}
+	// Only the deprecated alias is configured; agent_ha_replicas stays null
+	// after a read, so a later change to the alias is what gets sent.
+	m := &haConfigModel{AgentHaReplicas: types.Int64Null(), CorazaHaReplicas: types.Int64Value(2)}
+	n := 2
+	m.fromAPI(context.Background(), &client.HaConfig{AgentHaReplicas: &n})
+	if !m.AgentHaReplicas.IsNull() {
+		t.Fatalf("agent_ha_replicas should stay null, got %v", m.AgentHaReplicas)
+	}
+	m.CorazaHaReplicas = types.Int64Value(5)
+	cfg := m.toAPI(context.Background())
+	if cfg.AgentHaReplicas == nil || *cfg.AgentHaReplicas != 5 {
+		t.Fatalf("expected 5 replicas, got %v", cfg.AgentHaReplicas)
+	}
+}
+
+func TestApiKeyListEmptyDescriptionIsSent(t *testing.T) {
+	m := &apiArmorApiKeyListModel{Name: types.StringValue("k"), Description: types.StringValue("")}
+	l := m.toAPI()
+	if l.Description == nil || *l.Description != "" {
+		t.Fatalf("an empty description must be sent to clear it, got %v", l.Description)
+	}
+	m.Description = types.StringUnknown()
+	if m.toAPI().Description != nil {
+		t.Fatal("an unset description must not be sent")
 	}
 }
 

@@ -175,8 +175,10 @@ func (m *apiArmorApiKeyListModel) toAPI() *client.ApiArmorApiKeyList {
 	l := &client.ApiArmorApiKeyList{
 		Name: m.Name.ValueString(),
 	}
-	if !m.Description.IsNull() {
-		l.Description = nilIfEmpty(m.Description.ValueString())
+	// A configured empty string is sent as "", which clears the description.
+	if !m.Description.IsNull() && !m.Description.IsUnknown() {
+		d := m.Description.ValueString()
+		l.Description = &d
 	}
 	// Entries left out of configuration are not sent, so the existing keys
 	// are kept.
