@@ -91,6 +91,9 @@ func (r *CacheConfigResource) Create(ctx context.Context, req resource.CreateReq
 }
 
 func (r *CacheConfigResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state cacheConfigModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -126,10 +129,11 @@ func (r *CacheConfigResource) Update(ctx context.Context, req resource.UpdateReq
 	result, err := r.cli.UpdateCacheConfig(ctx, int(plan.BackendID.ValueInt64()), requestBody(&plan, cc))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update cache config", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
 	plan.ID = types.Int64Value(int64(result.BackendID))

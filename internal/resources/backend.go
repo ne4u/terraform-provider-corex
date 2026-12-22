@@ -136,6 +136,9 @@ func (r *BackendResource) Create(ctx context.Context, req resource.CreateRequest
 }
 
 func (r *BackendResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state backendModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -170,10 +173,11 @@ func (r *BackendResource) Update(ctx context.Context, req resource.UpdateRequest
 	result, err := r.cli.UpdateBackend(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, b, "hsts_enabled", "hsts_max_age", "hsts_include_subdomains", "hsts_preload"))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update backend", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
 	diags = setState(ctx, &resp.State, &plan)

@@ -85,6 +85,9 @@ func (r *McpPolicyResource) Create(ctx context.Context, req resource.CreateReque
 }
 
 func (r *McpPolicyResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state mcpPolicyModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -119,10 +122,11 @@ func (r *McpPolicyResource) Update(ctx context.Context, req resource.UpdateReque
 	result, err := r.cli.UpdateMcpPolicy(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, p))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update MCP policy", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
 	diags = setState(ctx, &resp.State, &plan)

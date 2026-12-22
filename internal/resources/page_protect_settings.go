@@ -97,6 +97,9 @@ func (r *PageProtectSettingsResource) Create(ctx context.Context, req resource.C
 }
 
 func (r *PageProtectSettingsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state pageProtectSettingsModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -132,10 +135,11 @@ func (r *PageProtectSettingsResource) Update(ctx context.Context, req resource.U
 	result, err := r.cli.UpdatePageProtectSettings(ctx, requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update page protect settings", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
 	plan.ID = types.StringValue(pageProtectSettingsID)

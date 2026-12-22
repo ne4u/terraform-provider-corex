@@ -73,6 +73,9 @@ func (r *McpTeamResource) Create(ctx context.Context, req resource.CreateRequest
 }
 
 func (r *McpTeamResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state mcpTeamModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -107,10 +110,11 @@ func (r *McpTeamResource) Update(ctx context.Context, req resource.UpdateRequest
 	result, err := r.cli.UpdateMcpTeam(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, t))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update MCP team", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
 	diags = setState(ctx, &resp.State, &plan)

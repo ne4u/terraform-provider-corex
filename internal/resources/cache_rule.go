@@ -84,6 +84,9 @@ func (r *CacheRuleResource) Create(ctx context.Context, req resource.CreateReque
 }
 
 func (r *CacheRuleResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state cacheRuleModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -132,10 +135,11 @@ func (r *CacheRuleResource) Update(ctx context.Context, req resource.UpdateReque
 	result, err := r.cli.UpdateCacheRule(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, rule))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update cache rule", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
 	diags = setState(ctx, &resp.State, &plan)

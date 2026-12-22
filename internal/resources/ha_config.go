@@ -12,7 +12,10 @@ import (
 
 const haConfigID = "ha"
 
-var _ resource.Resource = &HaConfigResource{}
+var (
+	_ resource.Resource                   = &HaConfigResource{}
+	_ resource.ResourceWithValidateConfig = &HaConfigResource{}
+)
 
 // HaConfigResource defines the corex_ha_config resource (singleton).
 type HaConfigResource struct {
@@ -146,6 +149,9 @@ func (r *HaConfigResource) Create(ctx context.Context, req resource.CreateReques
 }
 
 func (r *HaConfigResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state haConfigModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -181,10 +187,11 @@ func (r *HaConfigResource) Update(ctx context.Context, req resource.UpdateReques
 	result, err := r.cli.UpdateHaConfig(ctx, plan.requestBody(cfg))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update ha config", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
 	plan.ID = types.StringValue(haConfigID)
@@ -200,6 +207,21 @@ func (r *HaConfigResource) Delete(ctx context.Context, _ resource.DeleteRequest,
 func (r *HaConfigResource) ImportState(ctx context.Context, _ resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	// Singleton: any import ID is accepted; the fixed identifier is set on Read.
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), types.StringValue(haConfigID))...)
+}
+
+// ValidateConfig rejects setting both replica attributes. They configure the
+// same value, so two different numbers can't both be applied.
+func (r *HaConfigResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var agent, coraza types.Int64
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("agent_ha_replicas"), &agent)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("coraza_ha_replicas"), &coraza)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if !agent.IsNull() && !coraza.IsNull() {
+		resp.Diagnostics.AddAttributeError(path.Root("coraza_ha_replicas"), "Conflicting replica attributes",
+			"coraza_ha_replicas is a deprecated alias for agent_ha_replicas. Set only agent_ha_replicas.")
+	}
 }
 
 // requestBody builds the update body. Replicas are sent under both JSON keys

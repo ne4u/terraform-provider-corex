@@ -93,6 +93,9 @@ func (r *ResponseTransformResource) Create(ctx context.Context, req resource.Cre
 }
 
 func (r *ResponseTransformResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state responseTransformModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -127,10 +130,11 @@ func (r *ResponseTransformResource) Update(ctx context.Context, req resource.Upd
 	result, err := r.cli.UpdateResponseTransform(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, t))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update response transform", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
 	diags = setState(ctx, &resp.State, &plan)

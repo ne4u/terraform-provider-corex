@@ -89,6 +89,9 @@ func (r *McpDlpRuleResource) Create(ctx context.Context, req resource.CreateRequ
 }
 
 func (r *McpDlpRuleResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state mcpDlpRuleModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -123,10 +126,11 @@ func (r *McpDlpRuleResource) Update(ctx context.Context, req resource.UpdateRequ
 	result, err := r.cli.UpdateMcpDlpRule(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, rule))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update MCP DLP rule", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
 	diags = setState(ctx, &resp.State, &plan)

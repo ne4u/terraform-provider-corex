@@ -79,6 +79,9 @@ func (r *ErrorPageResource) Create(ctx context.Context, req resource.CreateReque
 }
 
 func (r *ErrorPageResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state errorPageModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -113,10 +116,11 @@ func (r *ErrorPageResource) Update(ctx context.Context, req resource.UpdateReque
 	result, err := r.cli.UpdateErrorPage(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, p))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update error page", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
 	diags = setState(ctx, &resp.State, &plan)

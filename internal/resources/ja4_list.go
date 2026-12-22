@@ -86,6 +86,9 @@ func (r *Ja4ListResource) Create(ctx context.Context, req resource.CreateRequest
 }
 
 func (r *Ja4ListResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state ja4ListModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -120,10 +123,11 @@ func (r *Ja4ListResource) Update(ctx context.Context, req resource.UpdateRequest
 	result, err := r.cli.UpdateSecurityList(ctx, "ja4", int(plan.ID.ValueInt64()), requestBody(&plan, body))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update ja4 list", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
 	diags = setState(ctx, &resp.State, &plan)

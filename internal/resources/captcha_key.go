@@ -78,6 +78,9 @@ func (r *CaptchaKeyResource) Create(ctx context.Context, req resource.CreateRequ
 }
 
 func (r *CaptchaKeyResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state captchaKeyModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -120,10 +123,11 @@ func (r *CaptchaKeyResource) Update(ctx context.Context, req resource.UpdateRequ
 	result, err := r.cli.UpdateCaptchaKey(ctx, siteKey, requestBody(&plan, k))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update captcha key", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
 	diags = setState(ctx, &resp.State, &plan)

@@ -74,6 +74,9 @@ func (r *McpServerReplicaResource) Create(ctx context.Context, req resource.Crea
 }
 
 func (r *McpServerReplicaResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state mcpServerReplicaModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -120,10 +123,11 @@ func (r *McpServerReplicaResource) Update(ctx context.Context, req resource.Upda
 	result, err := r.cli.UpdateMcpServerReplica(ctx, int(plan.ServerID.ValueInt64()), int(plan.ID.ValueInt64()), requestBody(&plan, rep))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update MCP server replica", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
 	diags = setState(ctx, &resp.State, &plan)

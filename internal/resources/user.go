@@ -92,6 +92,9 @@ func (r *UserResource) Create(ctx context.Context, req resource.CreateRequest, r
 }
 
 func (r *UserResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state userModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -126,10 +129,11 @@ func (r *UserResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	result, err := r.cli.UpdateUser(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, u))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update user", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
 	// Password is write-only: preserve the configured value in state.

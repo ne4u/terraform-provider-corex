@@ -113,6 +113,9 @@ func (r *FcgiAppResource) Create(ctx context.Context, req resource.CreateRequest
 }
 
 func (r *FcgiAppResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state fcgiAppModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -147,10 +150,11 @@ func (r *FcgiAppResource) Update(ctx context.Context, req resource.UpdateRequest
 	result, err := r.cli.UpdateFcgiApp(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, a, "mpxs_conns", "max_reqs"))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update FastCGI app", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
 	diags = setState(ctx, &resp.State, &plan)

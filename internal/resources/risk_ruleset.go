@@ -80,6 +80,9 @@ func (r *RiskRulesetResource) Create(ctx context.Context, req resource.CreateReq
 }
 
 func (r *RiskRulesetResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state riskRulesetModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -114,10 +117,11 @@ func (r *RiskRulesetResource) Update(ctx context.Context, req resource.UpdateReq
 	result, err := r.cli.UpdateRiskRuleset(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, rs))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update risk ruleset", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
 	diags = setState(ctx, &resp.State, &plan)

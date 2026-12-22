@@ -93,6 +93,9 @@ func (r *NetworkListResource) Create(ctx context.Context, req resource.CreateReq
 }
 
 func (r *NetworkListResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state networkListModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -127,10 +130,11 @@ func (r *NetworkListResource) Update(ctx context.Context, req resource.UpdateReq
 	result, err := r.cli.UpdateSecurityList(ctx, "network", int(plan.ID.ValueInt64()), requestBody(&plan, body))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update network list", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
 	diags = setState(ctx, &resp.State, &plan)

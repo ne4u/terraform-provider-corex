@@ -91,6 +91,9 @@ func (r *WafExceptionResource) Create(ctx context.Context, req resource.CreateRe
 }
 
 func (r *WafExceptionResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state wafExceptionModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -125,10 +128,11 @@ func (r *WafExceptionResource) Update(ctx context.Context, req resource.UpdateRe
 	result, err := r.cli.UpdateWafException(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, e))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update WAF exception", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
 	diags = setState(ctx, &resp.State, &plan)

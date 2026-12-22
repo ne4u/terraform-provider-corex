@@ -132,6 +132,9 @@ func (r *ServerResource) Create(ctx context.Context, req resource.CreateRequest,
 }
 
 func (r *ServerResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state serverModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -169,10 +172,11 @@ func (r *ServerResource) Update(ctx context.Context, req resource.UpdateRequest,
 	result, err := r.cli.UpdateServer(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update server", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
 	plan.BackendID = types.Int64Value(int64(s.BackendID))

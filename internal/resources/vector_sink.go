@@ -90,11 +90,14 @@ func (r *VectorSinkResource) Create(ctx context.Context, req resource.CreateRequ
 		}
 	}
 
-	plan.fromAPI(ctx, result)
+	plan.fromAPI(ctx, result, false)
 	resp.Diagnostics.Append(setState(ctx, &resp.State, &plan)...)
 }
 
 func (r *VectorSinkResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state vectorSinkModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
@@ -111,7 +114,7 @@ func (r *VectorSinkResource) Read(ctx context.Context, req resource.ReadRequest,
 		return
 	}
 
-	state.fromAPI(ctx, sink)
+	state.fromAPI(ctx, sink, true)
 	resp.Diagnostics.Append(setState(ctx, &resp.State, &state)...)
 }
 
@@ -131,13 +134,14 @@ func (r *VectorSinkResource) Update(ctx context.Context, req resource.UpdateRequ
 	result, err := r.cli.UpdateVectorSink(ctx, int(state.ID.ValueInt64()), body)
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update vector sink", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.ID = state.ID
-	plan.fromAPI(ctx, result)
+	plan.fromAPI(ctx, result, false)
 	resp.Diagnostics.Append(setState(ctx, &resp.State, &plan)...)
 }
 
@@ -161,18 +165,30 @@ func (r *VectorSinkResource) ImportState(ctx context.Context, req resource.Impor
 		resp.Diagnostics.AddError("Failed to list vector sinks for import", err.Error())
 		return
 	}
-	for _, s := range sinks {
-		if s.Name == req.ID {
-			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), types.Int64Value(int64(s.ID)))...)
-			return
-		}
-	}
-	id, err := strconv.Atoi(req.ID)
-	if err != nil {
-		resp.Diagnostics.AddError("Vector sink not found", fmt.Sprintf("No vector sink with name or ID %q", req.ID))
+	id, ok := vectorSinkImportID(sinks, req.ID)
+	if !ok {
+		resp.Diagnostics.AddError("Vector sink not found", fmt.Sprintf("No vector sink with ID or name %q", req.ID))
 		return
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), types.Int64Value(int64(id)))...)
+}
+
+// vectorSinkImportID resolves an import ID the same way as
+// corex_mcp_team_member: a numeric ID that exists wins, then a name.
+func vectorSinkImportID(sinks []client.VectorSink, importID string) (int, bool) {
+	if id, err := strconv.Atoi(importID); err == nil {
+		for _, s := range sinks {
+			if s.ID == id {
+				return id, true
+			}
+		}
+	}
+	for _, s := range sinks {
+		if s.Name == importID {
+			return s.ID, true
+		}
+	}
+	return 0, false
 }
 
 // toAPI builds the request body. Secrets are merged into options, which is
@@ -208,7 +224,13 @@ func (m *vectorSinkModel) toAPI(ctx context.Context) (*client.VectorSink, error)
 // fromAPI refreshes the model from the API response. `secrets` is write-only
 // and kept as configured. Masked secret values are never written to
 // `options`; a secret configured under `options` keeps its configured value.
-func (m *vectorSinkModel) fromAPI(ctx context.Context, s *client.VectorSink) {
+//
+// After Create/Update (refreshAll false) only configured option keys are
+// kept: `options` is not Computed, so a key the server added would make the
+// result differ from the plan. coreX stores options as sent today, but this
+// keeps applies working if it ever fills in defaults. Read (refreshAll true)
+// shows every key, so keys added outside Terraform appear as drift.
+func (m *vectorSinkModel) fromAPI(ctx context.Context, s *client.VectorSink, refreshAll bool) {
 	m.ID = types.Int64Value(int64(s.ID))
 	m.Name = types.StringValue(s.Name)
 	m.Type = types.StringValue(s.Type)
@@ -231,6 +253,9 @@ func (m *vectorSinkModel) fromAPI(ctx context.Context, s *client.VectorSink) {
 			continue
 		}
 		p, hadPrior := prior[k]
+		if !hadPrior && !refreshAll {
+			continue
+		}
 		if str, ok := v.(string); ok && str == client.VectorSecretMask {
 			if hadPrior {
 				opts[k] = p

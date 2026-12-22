@@ -81,6 +81,9 @@ func (r *ResponseHeaderResource) Create(ctx context.Context, req resource.Create
 }
 
 func (r *ResponseHeaderResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state responseHeaderModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -115,10 +118,11 @@ func (r *ResponseHeaderResource) Update(ctx context.Context, req resource.Update
 	result, err := r.cli.UpdateResponseHeader(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, h))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update response header", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
 	diags = setState(ctx, &resp.State, &plan)

@@ -100,6 +100,9 @@ func (r *ListenerResource) Create(ctx context.Context, req resource.CreateReques
 }
 
 func (r *ListenerResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state listenerModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -134,10 +137,11 @@ func (r *ListenerResource) Update(ctx context.Context, req resource.UpdateReques
 	result, err := r.cli.UpdateListener(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, l))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update listener", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
 	diags = setState(ctx, &resp.State, &plan)

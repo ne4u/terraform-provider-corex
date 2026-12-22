@@ -76,6 +76,9 @@ func (r *McpAlertConfigResource) Create(ctx context.Context, req resource.Create
 }
 
 func (r *McpAlertConfigResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state mcpAlertConfigModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -111,10 +114,11 @@ func (r *McpAlertConfigResource) Update(ctx context.Context, req resource.Update
 	result, err := r.cli.UpdateMcpAlertConfig(ctx, requestBody(&plan, cfg))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update MCP alert config", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
 	plan.ID = types.StringValue(mcpAlertConfigID)

@@ -90,7 +90,7 @@ func TestVectorSinkFromAPIKeepsPlanStable(t *testing.T) {
 			"headers":   map[string]interface{}{"X-Env": "prod"},
 			"untracked": client.VectorSecretMask,
 		},
-	})
+	}, true)
 
 	if !m.Source.IsNull() || !m.Enabled.IsNull() {
 		t.Fatalf("API defaults should keep unset attributes null: source=%v enabled=%v", m.Source, m.Enabled)
@@ -125,7 +125,7 @@ func TestVectorSinkFromAPIReportsDrift(t *testing.T) {
 	m.fromAPI(ctx, &client.VectorSink{
 		ID: 1, Name: "h", Type: "http", Source: "waf", Enabled: false,
 		Options: map[string]interface{}{"uri": "https://x"},
-	})
+	}, true)
 	if m.Source.ValueString() != "waf" || m.Enabled.ValueBool() {
 		t.Fatalf("non-default values must be read back: source=%v enabled=%v", m.Source, m.Enabled)
 	}
@@ -146,5 +146,34 @@ func TestVectorSourceMismatches(t *testing.T) {
 	d := vectorSourceMismatches(m, map[string]bool{"corex": false, "waf": true})
 	if d.WarningsCount() != 2 || d.HasError() {
 		t.Fatalf("expected 2 warnings and no errors, got %v", d)
+	}
+}
+
+func TestVectorSinkApplyIgnoresServerAddedOptions(t *testing.T) {
+	ctx := context.Background()
+	for _, opts := range []types.Map{
+		goMapToString(ctx, map[string]string{"uri": "https://x"}),
+		types.MapNull(types.StringType),
+	} {
+		m := vectorSinkModel{Source: types.StringNull(), Enabled: types.BoolNull(), Options: opts, Secrets: types.MapNull(types.StringType)}
+		m.fromAPI(ctx, &client.VectorSink{
+			ID: 1, Name: "h", Type: "http", Source: "corex", Enabled: true,
+			Options: map[string]interface{}{"uri": "https://x", "compression": "gzip"},
+		}, false)
+		if !m.Options.Equal(opts) {
+			t.Errorf("after apply options = %v, want the planned %v", m.Options, opts)
+		}
+	}
+}
+
+func TestVectorSinkImportIDNumericFirst(t *testing.T) {
+	sinks := []client.VectorSink{{ID: 3, Name: "a"}, {ID: 9, Name: "3"}, {ID: 4, Name: "logs"}}
+	for in, want := range map[string]int{"3": 3, "logs": 4, "a": 3} {
+		if got, ok := vectorSinkImportID(sinks, in); !ok || got != want {
+			t.Errorf("import %q = %d, %v; want %d", in, got, ok, want)
+		}
+	}
+	if _, ok := vectorSinkImportID(sinks, "7"); ok {
+		t.Error("an unknown ID must not be imported")
 	}
 }

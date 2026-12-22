@@ -96,6 +96,9 @@ func (r *ApiArmorAuthPolicyResource) Create(ctx context.Context, req resource.Cr
 }
 
 func (r *ApiArmorAuthPolicyResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state apiArmorAuthPolicyModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -130,10 +133,11 @@ func (r *ApiArmorAuthPolicyResource) Update(ctx context.Context, req resource.Up
 	result, err := r.cli.UpdateApiArmorAuthPolicy(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, p))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update api armor auth policy", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
 	diags = setState(ctx, &resp.State, &plan)

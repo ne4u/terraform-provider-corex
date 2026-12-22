@@ -84,6 +84,9 @@ func (r *SslLabsSettingsResource) Create(ctx context.Context, req resource.Creat
 }
 
 func (r *SslLabsSettingsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state sslLabsSettingsModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -126,10 +129,11 @@ func (r *SslLabsSettingsResource) Update(ctx context.Context, req resource.Updat
 	result, err := r.cli.UpdateSslLabsSettings(ctx, certID, requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update ssl labs settings", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
 	plan.ID = types.StringValue(strconv.Itoa(certID))

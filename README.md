@@ -199,6 +199,21 @@ After every Create/Update/Delete on HAProxy control-plane resources (backends, l
 
 MCP Gateway resources do NOT trigger auto-apply — they auto-regenerate the gateway config bundle server-side.
 
+If the change is saved but the config apply fails (for example `haproxy -c`
+rejects it), Terraform reports an error and:
+
+- **Create**: records the new object as *tainted*, so it isn't orphaned. The
+  next `terraform apply` replaces it, which gives it a new ID.
+- **Update**: keeps the previous values in state and flags the resource. While
+  the flag is set, refresh leaves the state as is and warns "Configuration
+  apply pending", so the change stays in the plan. The next successful
+  `terraform apply` sends it again, applies the config and clears the flag.
+- **Delete**: keeps the resource in state. The next apply finds it already
+  deleted and only retries the config apply.
+
+To push saved changes without Terraform, call `POST /config/apply` in coreX
+Manager.
+
 ## Upgrading
 
 Changes that need configuration updates:

@@ -140,6 +140,9 @@ func (r *WafRuleResource) Create(ctx context.Context, req resource.CreateRequest
 }
 
 func (r *WafRuleResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state wafRuleModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -174,10 +177,11 @@ func (r *WafRuleResource) Update(ctx context.Context, req resource.UpdateRequest
 	result, err := r.cli.UpdateWafRule(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, w, "rate_enabled", "rate_events", "rate_window_seconds", "rate_key", "rate_header", "rate_action", "rate_duration_seconds", "rate_consistency", "rate_algorithm"))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update WAF rule", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
 	diags = setState(ctx, &resp.State, &plan)

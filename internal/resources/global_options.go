@@ -88,6 +88,9 @@ func (r *GlobalOptionsResource) Create(ctx context.Context, req resource.CreateR
 }
 
 func (r *GlobalOptionsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state globalOptionsModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -123,10 +126,11 @@ func (r *GlobalOptionsResource) Update(ctx context.Context, req resource.UpdateR
 	result, err := r.cli.UpdateGlobalOptions(ctx, requestItems(plan.Options, opts))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update global options", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
 	plan.ID = types.StringValue(globalOptionsID)

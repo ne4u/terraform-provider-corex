@@ -86,6 +86,9 @@ func (r *DynamicFeedResource) Create(ctx context.Context, req resource.CreateReq
 }
 
 func (r *DynamicFeedResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state dynamicFeedModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -120,10 +123,11 @@ func (r *DynamicFeedResource) Update(ctx context.Context, req resource.UpdateReq
 	result, err := r.cli.UpdateDynamicFeed(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, body))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update dynamic feed", err.Error())
-		if result == nil {
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
 			return
 		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
 	diags = setState(ctx, &resp.State, &plan)
