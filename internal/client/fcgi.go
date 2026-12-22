@@ -48,23 +48,23 @@ func (c *Client) GetFcgiApp(ctx context.Context, id int) (*FcgiApp, error) {
 }
 
 // CreateFcgiApp creates a new FastCGI application and applies the HAProxy config.
-func (c *Client) CreateFcgiApp(ctx context.Context, a *FcgiApp) (*FcgiApp, error) {
+func (c *Client) CreateFcgiApp(ctx context.Context, a interface{}) (*FcgiApp, error) {
 	var result FcgiApp
 	err := c.CreateWithApply(ctx, "/fcgi-apps", a, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // UpdateFcgiApp updates an existing FastCGI application and applies the HAProxy config.
-func (c *Client) UpdateFcgiApp(ctx context.Context, id int, a *FcgiApp) (*FcgiApp, error) {
+func (c *Client) UpdateFcgiApp(ctx context.Context, id int, a interface{}) (*FcgiApp, error) {
 	var result FcgiApp
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/fcgi-apps/%d", id), a, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // DeleteFcgiApp deletes a FastCGI application and applies the HAProxy config.

@@ -14,11 +14,11 @@ func (c *Client) GetGlobalOptions(ctx context.Context) ([]HaproxyOption, error) 
 }
 
 // UpdateGlobalOptions replaces the global HAProxy options list and applies.
-func (c *Client) UpdateGlobalOptions(ctx context.Context, opts []HaproxyOption) ([]HaproxyOption, error) {
+func (c *Client) UpdateGlobalOptions(ctx context.Context, opts interface{}) ([]HaproxyOption, error) {
 	var result []HaproxyOption
 	err := c.UpdateWithApply(ctx, "/haproxy/global-options", opts, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return result, nil
+	return result, err
 }

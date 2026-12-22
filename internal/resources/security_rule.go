@@ -80,18 +80,23 @@ func (r *SecurityRuleResource) Create(ctx context.Context, req resource.CreateRe
 	}
 
 	sr := plan.toAPI(ctx)
-	result, err := r.cli.CreateSecurityRule(ctx, sr)
+	result, err := r.cli.CreateSecurityRule(ctx, requestBody(&plan, sr))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create security rule", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *SecurityRuleResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state securityRuleModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -110,7 +115,7 @@ func (r *SecurityRuleResource) Read(ctx context.Context, req resource.ReadReques
 	}
 
 	state.fromAPI(ctx, sr)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -123,14 +128,17 @@ func (r *SecurityRuleResource) Update(ctx context.Context, req resource.UpdateRe
 	}
 
 	sr := plan.toAPI(ctx)
-	result, err := r.cli.UpdateSecurityRule(ctx, int(plan.ID.ValueInt64()), sr)
+	result, err := r.cli.UpdateSecurityRule(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, sr))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update security rule", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -143,7 +151,7 @@ func (r *SecurityRuleResource) Delete(ctx context.Context, req resource.DeleteRe
 	}
 
 	err := r.cli.DeleteSecurityRule(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete security rule", err.Error())
 		return
 	}
@@ -211,15 +219,23 @@ func (m *securityRuleModel) fromAPI(ctx context.Context, sr *client.SecurityRule
 	m.NoLog = types.BoolValue(sr.NoLog)
 	if sr.StatusCode != nil {
 		m.StatusCode = types.Int64Value(int64(*sr.StatusCode))
+	} else {
+		m.StatusCode = types.Int64Null()
 	}
 	if sr.RedirectURL != nil {
 		m.RedirectURL = types.StringValue(*sr.RedirectURL)
+	} else {
+		m.RedirectURL = types.StringNull()
 	}
 	if sr.RedirectCode != nil {
 		m.RedirectCode = types.Int64Value(int64(*sr.RedirectCode))
+	} else {
+		m.RedirectCode = types.Int64Null()
 	}
 	if sr.ErrorPageID != nil {
 		m.ErrorPageID = types.Int64Value(int64(*sr.ErrorPageID))
+	} else {
+		m.ErrorPageID = types.Int64Null()
 	}
 	m.Priority = types.Int64Value(int64(sr.Priority))
 }

@@ -3,6 +3,7 @@ package resources
 import (
 	"context"
 
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -11,7 +12,10 @@ import (
 
 const haConfigID = "ha"
 
-var _ resource.Resource = &HaConfigResource{}
+var (
+	_ resource.Resource                   = &HaConfigResource{}
+	_ resource.ResourceWithValidateConfig = &HaConfigResource{}
+)
 
 // HaConfigResource defines the corex_ha_config resource (singleton).
 type HaConfigResource struct {
@@ -42,19 +46,20 @@ type keepalivedModel struct {
 }
 
 type haConfigModel struct {
-	ID                    types.String          `tfsdk:"id"`
-	HaEnabled             types.Bool            `tfsdk:"ha_enabled"`
-	SwarmMode             types.Bool            `tfsdk:"swarm_mode"`
-	HaTopology            types.String          `tfsdk:"ha_topology"`
-	HaproxyHaReplicas     types.Int64           `tfsdk:"haproxy_ha_replicas"`
-	ValkeyHaReplicas      types.Int64           `tfsdk:"valkey_ha_replicas"`
-	CorazaHaReplicas      types.Int64           `tfsdk:"coraza_ha_replicas"`
+	ID                    types.String           `tfsdk:"id"`
+	HaEnabled             types.Bool             `tfsdk:"ha_enabled"`
+	SwarmMode             types.Bool             `tfsdk:"swarm_mode"`
+	HaTopology            types.String           `tfsdk:"ha_topology"`
+	HaproxyHaReplicas     types.Int64            `tfsdk:"haproxy_ha_replicas"`
+	ValkeyHaReplicas      types.Int64            `tfsdk:"valkey_ha_replicas"`
+	AgentHaReplicas       types.Int64            `tfsdk:"agent_ha_replicas"`
+	CorazaHaReplicas      types.Int64            `tfsdk:"coraza_ha_replicas"`
 	HaproxyInstances      []haproxyInstanceModel `tfsdk:"haproxy_instances"`
-	HaproxyPeerPort       types.Int64           `tfsdk:"haproxy_peer_port"`
-	Keepalived            *keepalivedModel      `tfsdk:"keepalived"`
-	ValkeySentinelEnabled types.Bool            `tfsdk:"valkey_sentinel_enabled"`
-	ValkeySentinelHosts   types.List            `tfsdk:"valkey_sentinel_hosts"`
-	ValkeySentinelService types.String          `tfsdk:"valkey_sentinel_service"`
+	HaproxyPeerPort       types.Int64            `tfsdk:"haproxy_peer_port"`
+	Keepalived            *keepalivedModel       `tfsdk:"keepalived"`
+	ValkeySentinelEnabled types.Bool             `tfsdk:"valkey_sentinel_enabled"`
+	ValkeySentinelHosts   types.List             `tfsdk:"valkey_sentinel_hosts"`
+	ValkeySentinelService types.String           `tfsdk:"valkey_sentinel_service"`
 }
 
 func (r *HaConfigResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -68,23 +73,29 @@ func (r *HaConfigResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			"id": schema.StringAttribute{
 				Description: "Fixed singleton identifier.",
 				Computed:    true,
+				PlanModifiers: keepStringState,
 			},
 			"ha_enabled":          boolAttr("Master toggle for HA.", false),
 			"swarm_mode":          boolAttr("Whether swarm mode is active.", false),
 			"ha_topology":         stringAttr("HA topology (single, active-passive, active-active).", false),
 			"haproxy_ha_replicas": intAttr("Number of HAProxy HA replicas.", false),
 			"valkey_ha_replicas":  intAttr("Number of Valkey HA replicas.", false),
-			"coraza_ha_replicas":  intAttr("Number of Coraza HA replicas.", false),
+			"agent_ha_replicas":   intAttrDefaulted("Number of policy-agent HA replicas. When unset, the current value is left unchanged."),
+			"coraza_ha_replicas": schema.Int64Attribute{
+				Description:        "Deprecated alias for agent_ha_replicas (legacy coraza-spoa naming). Prefer agent_ha_replicas.",
+				Optional:           true,
+				DeprecationMessage: "Use agent_ha_replicas instead.",
+			},
 			"haproxy_instances": schema.ListNestedAttribute{
 				Description: "HAProxy instances with Data Plane API endpoints.",
 				Optional:    true,
 				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"name":     stringAttr("Instance name.", false),
-						"url":      stringAttr("Data Plane API URL.", false),
+					Attributes: nestedAttrs(map[string]schema.Attribute{
+						"name":     stringAttr("Instance name.", true),
+						"url":      stringAttr("Data Plane API URL.", true),
 						"user":     stringAttr("Data Plane API user.", false),
 						"password": stringAttrSensitive("Data Plane API password.", false),
-					},
+					}),
 				},
 			},
 			"haproxy_peer_port": intAttr("HAProxy peer port.", false),
@@ -123,19 +134,24 @@ func (r *HaConfigResource) Create(ctx context.Context, req resource.CreateReques
 	}
 
 	cfg := plan.toAPI(ctx)
-	result, err := r.cli.UpdateHaConfig(ctx, cfg)
+	result, err := r.cli.UpdateHaConfig(ctx, plan.requestBody(cfg))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to set ha config", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
 	plan.ID = types.StringValue(haConfigID)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *HaConfigResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state haConfigModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -155,7 +171,7 @@ func (r *HaConfigResource) Read(ctx context.Context, req resource.ReadRequest, r
 
 	state.fromAPI(ctx, cfg)
 	state.ID = types.StringValue(haConfigID)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -168,21 +184,55 @@ func (r *HaConfigResource) Update(ctx context.Context, req resource.UpdateReques
 	}
 
 	cfg := plan.toAPI(ctx)
-	result, err := r.cli.UpdateHaConfig(ctx, cfg)
+	result, err := r.cli.UpdateHaConfig(ctx, plan.requestBody(cfg))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update ha config", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
 	plan.ID = types.StringValue(haConfigID)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *HaConfigResource) Delete(ctx context.Context, _ resource.DeleteRequest, _ *resource.DeleteResponse) {
 	// Singleton: delete is a no-op.
 	_ = ctx
+}
+
+func (r *HaConfigResource) ImportState(ctx context.Context, _ resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	// Singleton: any import ID is accepted; the fixed identifier is set on Read.
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), types.StringValue(haConfigID))...)
+}
+
+// ValidateConfig rejects setting both replica attributes. They configure the
+// same value, so two different numbers can't both be applied.
+func (r *HaConfigResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var agent, coraza types.Int64
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("agent_ha_replicas"), &agent)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("coraza_ha_replicas"), &coraza)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if !agent.IsNull() && !coraza.IsNull() {
+		resp.Diagnostics.AddAttributeError(path.Root("coraza_ha_replicas"), "Conflicting replica attributes",
+			"coraza_ha_replicas is a deprecated alias for agent_ha_replicas. Set only agent_ha_replicas.")
+	}
+}
+
+// requestBody builds the update body. Replicas are sent under both JSON keys
+// (see toAPI) whichever attribute set them.
+func (m *haConfigModel) requestBody(cfg *client.HaConfig) map[string]interface{} {
+	body := requestBody(m, cfg)
+	if cfg.AgentHaReplicas != nil {
+		body["agent_ha_replicas"] = *cfg.AgentHaReplicas
+		body["coraza_ha_replicas"] = *cfg.AgentHaReplicas
+	}
+	return body
 }
 
 func (m *haConfigModel) toAPI(ctx context.Context) *client.HaConfig {
@@ -192,13 +242,28 @@ func (m *haConfigModel) toAPI(ctx context.Context) *client.HaConfig {
 		HaTopology:            m.HaTopology.ValueString(),
 		HaproxyHaReplicas:     int(m.HaproxyHaReplicas.ValueInt64()),
 		ValkeyHaReplicas:      int(m.ValkeyHaReplicas.ValueInt64()),
-		CorazaHaReplicas:      int(m.CorazaHaReplicas.ValueInt64()),
 		HaproxyPeerPort:       int(m.HaproxyPeerPort.ValueInt64()),
 		ValkeySentinelEnabled: m.ValkeySentinelEnabled.ValueBool(),
 		ValkeySentinelHosts:   stringListToSlice(ctx, m.ValkeySentinelHosts),
 		ValkeySentinelService: m.ValkeySentinelService.ValueString(),
 	}
-	instances := make([]client.HaproxyInstance, 0, len(m.HaproxyInstances))
+	// The two TF attributes configure the same setting; agent_ha_replicas wins
+	// when both are set. Both JSON keys are sent so older coreX Manager
+	// backends (coraza_ha_replicas only) and newer ones (agent_ha_replicas)
+	// both apply it.
+	replicas := m.AgentHaReplicas
+	if replicas.IsNull() || replicas.IsUnknown() {
+		replicas = m.CorazaHaReplicas
+	}
+	if !replicas.IsNull() && !replicas.IsUnknown() {
+		n := int(replicas.ValueInt64())
+		cfg.AgentHaReplicas = &n
+		cfg.CorazaHaReplicas = &n
+	}
+	var instances []client.HaproxyInstance
+	if m.HaproxyInstances != nil {
+		instances = make([]client.HaproxyInstance, 0, len(m.HaproxyInstances))
+	}
 	for _, i := range m.HaproxyInstances {
 		inst := client.HaproxyInstance{
 			Name: i.Name.ValueString(),
@@ -240,11 +305,41 @@ func (m *haConfigModel) fromAPI(ctx context.Context, cfg *client.HaConfig) {
 	m.HaTopology = types.StringValue(cfg.HaTopology)
 	m.HaproxyHaReplicas = types.Int64Value(int64(cfg.HaproxyHaReplicas))
 	m.ValkeyHaReplicas = types.Int64Value(int64(cfg.ValkeyHaReplicas))
-	m.CorazaHaReplicas = types.Int64Value(int64(cfg.CorazaHaReplicas))
+	// Only populate the attribute(s) that are configured. Both are plain
+	// Optional (not Computed), so an unset one stays null and the configured
+	// one always decides the replica count sent on update.
+	if v, ok := cfg.AgentReplicas(); ok {
+		if !m.AgentHaReplicas.IsNull() {
+			m.AgentHaReplicas = types.Int64Value(int64(v))
+		}
+		if !m.CorazaHaReplicas.IsNull() {
+			m.CorazaHaReplicas = types.Int64Value(int64(v))
+		}
+	}
 	m.HaproxyPeerPort = types.Int64Value(int64(cfg.HaproxyPeerPort))
 
-	instances := make([]haproxyInstanceModel, 0, len(cfg.HaproxyInstances))
-	for _, i := range cfg.HaproxyInstances {
+	// haproxy_instances and keepalived are only tracked when configured here.
+	// Passwords are not returned by the API, so the configured values are
+	// kept.
+	if m.HaproxyInstances != nil {
+		m.HaproxyInstances = haproxyInstancesFromAPI(m.HaproxyInstances, cfg.HaproxyInstances)
+	}
+	if m.Keepalived != nil {
+		m.Keepalived = keepalivedFromAPI(ctx, m.Keepalived, cfg.Keepalived)
+	}
+
+	m.ValkeySentinelEnabled = types.BoolValue(cfg.ValkeySentinelEnabled)
+	m.ValkeySentinelHosts = sliceToStringList(ctx, cfg.ValkeySentinelHosts)
+	m.ValkeySentinelService = types.StringValue(cfg.ValkeySentinelService)
+}
+
+func haproxyInstancesFromAPI(prior []haproxyInstanceModel, api []client.HaproxyInstance) []haproxyInstanceModel {
+	priorPassword := map[string]types.String{}
+	for _, p := range prior {
+		priorPassword[p.Name.ValueString()] = p.Password
+	}
+	instances := make([]haproxyInstanceModel, 0, len(api))
+	for _, i := range api {
 		im := haproxyInstanceModel{
 			Name: types.StringValue(i.Name),
 			URL:  types.StringValue(i.URL),
@@ -256,13 +351,18 @@ func (m *haConfigModel) fromAPI(ctx context.Context, cfg *client.HaConfig) {
 		}
 		if i.Password != nil {
 			im.Password = types.StringValue(*i.Password)
+		} else if p, ok := priorPassword[i.Name]; ok {
+			im.Password = p
 		} else {
 			im.Password = types.StringNull()
 		}
 		instances = append(instances, im)
 	}
-	m.HaproxyInstances = instances
+	return instances
+}
 
+func keepalivedFromAPI(ctx context.Context, prior *keepalivedModel, kc client.KeepalivedConfig) *keepalivedModel {
+	cfg := struct{ Keepalived client.KeepalivedConfig }{kc}
 	k := &keepalivedModel{
 		Vip:             types.StringValue(cfg.Keepalived.Vip),
 		VirtualRouterID: types.Int64Value(int64(cfg.Keepalived.VirtualRouterID)),
@@ -275,16 +375,12 @@ func (m *haConfigModel) fromAPI(ctx context.Context, cfg *client.HaConfig) {
 	if cfg.Keepalived.AuthPassword != nil {
 		k.AuthPassword = types.StringValue(*cfg.Keepalived.AuthPassword)
 	} else {
-		k.AuthPassword = types.StringNull()
+		k.AuthPassword = prior.AuthPassword
 	}
 	if cfg.Keepalived.TrackScript != nil {
 		k.TrackScript = types.StringValue(*cfg.Keepalived.TrackScript)
 	} else {
 		k.TrackScript = types.StringNull()
 	}
-	m.Keepalived = k
-
-	m.ValkeySentinelEnabled = types.BoolValue(cfg.ValkeySentinelEnabled)
-	m.ValkeySentinelHosts = sliceToStringList(ctx, cfg.ValkeySentinelHosts)
-	m.ValkeySentinelService = types.StringValue(cfg.ValkeySentinelService)
+	return k
 }

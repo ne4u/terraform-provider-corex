@@ -48,8 +48,8 @@ func allResources() []func() resource.Resource {
 		resources.NewCacheConfigResource,
 		resources.NewCacheRuleResource,
 		// Observability
-		resources.NewLogDestinationResource,
-		resources.NewLoggedFieldResource,
+		resources.NewVectorSinkResource,
+		resources.NewVectorSourcesResource,
 		// Management
 		resources.NewUserResource,
 		resources.NewSettingResource,

@@ -29,7 +29,8 @@ func NewPatternListResource() resource.Resource {
 type patternListModel struct {
 	ID          types.Int64  `tfsdk:"id"`
 	Name        types.String `tfsdk:"name"`
-	Description types.String `tfsdk:"description"`
+	Description types.String            `tfsdk:"description"`
+	Entries     []securityListEntryModel `tfsdk:"entries"`
 }
 
 func (r *PatternListResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -43,6 +44,17 @@ func (r *PatternListResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"id":          idAttr(),
 			"name":        stringAttr("List name.", true),
 			"description": stringAttr("Optional description.", false),
+			"entries": schema.ListNestedAttribute{
+				Description: "Inline entries for this list. When set, replaces all existing entries (an empty list removes them all). When omitted, entries are not managed by this resource.",
+				Optional:    true,
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: nestedAttrs(map[string]schema.Attribute{
+						"id":    idAttr(),
+						"value": stringAttr("Entry value.", true),
+						"note":  stringAttr("Optional note.", false),
+					}),
+				},
+			},
 		},
 	}
 }
@@ -60,18 +72,23 @@ func (r *PatternListResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	body := plan.toAPI()
-	result, err := r.cli.CreateSecurityList(ctx, "pattern", body)
+	result, err := r.cli.CreateSecurityList(ctx, "pattern", requestBody(&plan, body))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create pattern list", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *PatternListResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state patternListModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -90,7 +107,7 @@ func (r *PatternListResource) Read(ctx context.Context, req resource.ReadRequest
 	}
 
 	state.fromAPI(l)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -103,14 +120,17 @@ func (r *PatternListResource) Update(ctx context.Context, req resource.UpdateReq
 	}
 
 	body := plan.toAPI()
-	result, err := r.cli.UpdateSecurityList(ctx, "pattern", int(plan.ID.ValueInt64()), body)
+	result, err := r.cli.UpdateSecurityList(ctx, "pattern", int(plan.ID.ValueInt64()), requestBody(&plan, body))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update pattern list", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -123,7 +143,7 @@ func (r *PatternListResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 
 	err := r.cli.DeleteSecurityList(ctx, "pattern", int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete pattern list", err.Error())
 		return
 	}
@@ -159,6 +179,17 @@ func (m *patternListModel) toAPI() *client.SecurityList {
 	if !m.Description.IsNull() {
 		l.Description = stringPtr(m.Description.ValueString())
 	}
+	if m.Entries != nil {
+		entries := make([]client.SecurityListEntry, 0, len(m.Entries))
+		for _, e := range m.Entries {
+			entry := client.SecurityListEntry{Value: e.Value.ValueString()}
+			if !e.Note.IsNull() {
+				entry.Note = stringPtr(e.Note.ValueString())
+			}
+			entries = append(entries, entry)
+		}
+		l.Entries = entries
+	}
 	return l
 }
 
@@ -168,5 +199,23 @@ func (m *patternListModel) fromAPI(l *client.SecurityList) {
 	m.Name = types.StringValue(l.Name)
 	if l.Description != nil {
 		m.Description = types.StringValue(*l.Description)
+	} else {
+		m.Description = types.StringNull()
+	}
+	// Entries are only tracked when configured here; they may be managed
+	// by separate list entry resources instead.
+	if m.Entries != nil {
+		entries := make([]securityListEntryModel, 0, len(l.Entries))
+		for _, e := range l.Entries {
+			em := securityListEntryModel{
+				ID:    types.Int64Value(int64(e.ID)),
+				Value: types.StringValue(e.Value),
+			}
+			if e.Note != nil {
+				em.Note = types.StringValue(*e.Note)
+			}
+			entries = append(entries, em)
+		}
+		m.Entries = entries
 	}
 }

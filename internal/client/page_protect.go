@@ -65,22 +65,22 @@ func (c *Client) GetPageProtectPolicy(ctx context.Context, id int) (*PageProtect
 	return &p, nil
 }
 
-func (c *Client) CreatePageProtectPolicy(ctx context.Context, p *PageProtectPolicy) (*PageProtectPolicy, error) {
+func (c *Client) CreatePageProtectPolicy(ctx context.Context, p interface{}) (*PageProtectPolicy, error) {
 	var result PageProtectPolicy
 	err := c.CreateWithApply(ctx, "/page-protect/policies", p, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
-func (c *Client) UpdatePageProtectPolicy(ctx context.Context, id int, p *PageProtectPolicy) (*PageProtectPolicy, error) {
+func (c *Client) UpdatePageProtectPolicy(ctx context.Context, id int, p interface{}) (*PageProtectPolicy, error) {
 	var result PageProtectPolicy
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/page-protect/policies/%d", id), p, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 func (c *Client) DeletePageProtectPolicy(ctx context.Context, id int) error {
@@ -104,22 +104,22 @@ func (c *Client) GetPageProtectScript(ctx context.Context, id int) (*PageProtect
 	return &s, nil
 }
 
-func (c *Client) CreatePageProtectScript(ctx context.Context, s *PageProtectScript) (*PageProtectScript, error) {
+func (c *Client) CreatePageProtectScript(ctx context.Context, s interface{}) (*PageProtectScript, error) {
 	var result PageProtectScript
 	err := c.CreateWithApply(ctx, "/page-protect/scripts", s, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
-func (c *Client) UpdatePageProtectScript(ctx context.Context, id int, s *PageProtectScript) (*PageProtectScript, error) {
+func (c *Client) UpdatePageProtectScript(ctx context.Context, id int, s interface{}) (*PageProtectScript, error) {
 	var result PageProtectScript
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/page-protect/scripts/%d", id), s, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 func (c *Client) DeletePageProtectScript(ctx context.Context, id int) error {
@@ -137,7 +137,7 @@ func (c *Client) GetPageProtectSettings(ctx context.Context) (*PageProtectSettin
 	return &s, nil
 }
 
-func (c *Client) UpdatePageProtectSettings(ctx context.Context, s *PageProtectSettings) (*PageProtectSettings, error) {
+func (c *Client) UpdatePageProtectSettings(ctx context.Context, s interface{}) (*PageProtectSettings, error) {
 	var result PageProtectSettings
 	err := c.Put(ctx, "/page-protect/settings", s, &result)
 	if err != nil {

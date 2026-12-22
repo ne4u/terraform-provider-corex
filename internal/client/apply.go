@@ -23,7 +23,12 @@ type taskResponse struct {
 }
 
 // ApplyConfig triggers POST /config/apply and polls the task until completion.
+// Applies are serialized: Terraform runs resource operations in parallel,
+// and each one triggers an apply.
 func (c *Client) ApplyConfig(ctx context.Context) error {
+	c.applyMu.Lock()
+	defer c.applyMu.Unlock()
+
 	var resp applyResponse
 	if err := c.do(ctx, "POST", "/config/apply", map[string]interface{}{}, &resp); err != nil {
 		return fmt.Errorf("failed to apply config: %w", err)
@@ -35,9 +40,12 @@ func (c *Client) ApplyConfig(ctx context.Context) error {
 	return c.pollTask(ctx, resp.TaskID)
 }
 
+// applyTimeout bounds how long one config apply may take.
+const applyTimeout = 5 * time.Minute
+
 // pollTask polls GET /tasks/{id} every 2 seconds until the task is complete.
 func (c *Client) pollTask(ctx context.Context, taskID int) error {
-	timeout := time.After(60 * time.Second)
+	timeout := time.After(applyTimeout)
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 

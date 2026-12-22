@@ -38,7 +38,15 @@ type rateLimitModel struct {
 	DurationSeconds types.Int64  `tfsdk:"duration_seconds"`
 	Expression      types.String `tfsdk:"expression"`
 	RateKey         types.String `tfsdk:"rate_key"`
+	Algorithm       types.String `tfsdk:"algorithm"`
+	Consistency     types.String `tfsdk:"consistency"`
 }
+
+// Defaults applied by the API when a field is omitted.
+const (
+	rateLimitAlgorithmDefault   = "sliding"
+	rateLimitConsistencyDefault = "strict"
+)
 
 func (r *RateLimitResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_rate_limit"
@@ -59,6 +67,8 @@ func (r *RateLimitResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"duration_seconds": intAttr("Duration of the action in seconds.", false),
 			"expression":       stringAttr("Match expression.", false),
 			"rate_key":         stringAttr("Rate key (source_ip/etc.).", false),
+			"algorithm":        stringAttrDefaulted("Rate limiting algorithm (sliding/gcra)."),
+			"consistency":      stringAttrDefaulted("HA counter consistency mode (strict/local)."),
 		},
 	}
 }
@@ -76,18 +86,23 @@ func (r *RateLimitResource) Create(ctx context.Context, req resource.CreateReque
 	}
 
 	rl := plan.toAPI()
-	result, err := r.cli.CreateRateLimit(ctx, rl)
+	result, err := r.cli.CreateRateLimit(ctx, requestBody(&plan, rl, "algorithm", "consistency"))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create rate limit", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *RateLimitResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state rateLimitModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -106,7 +121,7 @@ func (r *RateLimitResource) Read(ctx context.Context, req resource.ReadRequest, 
 	}
 
 	state.fromAPI(rl)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -119,14 +134,17 @@ func (r *RateLimitResource) Update(ctx context.Context, req resource.UpdateReque
 	}
 
 	rl := plan.toAPI()
-	result, err := r.cli.UpdateRateLimit(ctx, int(plan.ID.ValueInt64()), rl)
+	result, err := r.cli.UpdateRateLimit(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, rl, "algorithm", "consistency"))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update rate limit", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -139,7 +157,7 @@ func (r *RateLimitResource) Delete(ctx context.Context, req resource.DeleteReque
 	}
 
 	err := r.cli.DeleteRateLimit(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete rate limit", err.Error())
 		return
 	}
@@ -182,6 +200,8 @@ func (m *rateLimitModel) toAPI() *client.RateLimit {
 		DurationSeconds: int(m.DurationSeconds.ValueInt64()),
 		Expression:      m.Expression.ValueString(),
 		RateKey:         m.RateKey.ValueString(),
+		Algorithm:       stringOrDefault(m.Algorithm, rateLimitAlgorithmDefault),
+		Consistency:     stringOrDefault(m.Consistency, rateLimitConsistencyDefault),
 	}
 }
 
@@ -198,4 +218,6 @@ func (m *rateLimitModel) fromAPI(rl *client.RateLimit) {
 	m.DurationSeconds = types.Int64Value(int64(rl.DurationSeconds))
 	m.Expression = types.StringValue(rl.Expression)
 	m.RateKey = types.StringValue(rl.RateKey)
+	m.Algorithm = readStringDefault(m.Algorithm, rl.Algorithm, rateLimitAlgorithmDefault)
+	m.Consistency = readStringDefault(m.Consistency, rl.Consistency, rateLimitConsistencyDefault)
 }

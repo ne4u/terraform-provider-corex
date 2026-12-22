@@ -75,18 +75,23 @@ func (r *McpDlpRuleResource) Create(ctx context.Context, req resource.CreateRequ
 	}
 
 	rule := plan.toAPI()
-	result, err := r.cli.CreateMcpDlpRule(ctx, rule)
+	result, err := r.cli.CreateMcpDlpRule(ctx, requestBody(&plan, rule))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create MCP DLP rule", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *McpDlpRuleResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state mcpDlpRuleModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -105,7 +110,7 @@ func (r *McpDlpRuleResource) Read(ctx context.Context, req resource.ReadRequest,
 	}
 
 	state.fromAPI(rule)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -118,14 +123,17 @@ func (r *McpDlpRuleResource) Update(ctx context.Context, req resource.UpdateRequ
 	}
 
 	rule := plan.toAPI()
-	result, err := r.cli.UpdateMcpDlpRule(ctx, int(plan.ID.ValueInt64()), rule)
+	result, err := r.cli.UpdateMcpDlpRule(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, rule))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update MCP DLP rule", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -138,7 +146,7 @@ func (r *McpDlpRuleResource) Delete(ctx context.Context, req resource.DeleteRequ
 	}
 
 	err := r.cli.DeleteMcpDlpRule(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete MCP DLP rule", err.Error())
 		return
 	}

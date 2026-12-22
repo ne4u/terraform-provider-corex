@@ -50,23 +50,23 @@ func (c *Client) GetCacheConfig(ctx context.Context, backendID int) (*CacheConfi
 }
 
 // CreateCacheConfig creates a cache configuration for a backend.
-func (c *Client) CreateCacheConfig(ctx context.Context, cc *CacheConfig) (*CacheConfig, error) {
+func (c *Client) CreateCacheConfig(ctx context.Context, cc interface{}) (*CacheConfig, error) {
 	var result CacheConfig
 	err := c.CreateWithApply(ctx, "/cache/configs", cc, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // UpdateCacheConfig updates a cache configuration for a backend.
-func (c *Client) UpdateCacheConfig(ctx context.Context, backendID int, cc *CacheConfig) (*CacheConfig, error) {
+func (c *Client) UpdateCacheConfig(ctx context.Context, backendID int, cc interface{}) (*CacheConfig, error) {
 	var result CacheConfig
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/cache/configs/%d", backendID), cc, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // DeleteCacheConfig deletes the cache configuration for a backend.
@@ -84,23 +84,23 @@ func (c *Client) ListCacheRules(ctx context.Context, backendID int) ([]CacheRule
 }
 
 // CreateCacheRule creates a cache rule for a backend's cache config.
-func (c *Client) CreateCacheRule(ctx context.Context, backendID int, r *CacheRule) (*CacheRule, error) {
+func (c *Client) CreateCacheRule(ctx context.Context, backendID int, r interface{}) (*CacheRule, error) {
 	var result CacheRule
 	err := c.CreateWithApply(ctx, fmt.Sprintf("/cache/configs/%d/rules", backendID), r, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // UpdateCacheRule updates a cache rule by ID.
-func (c *Client) UpdateCacheRule(ctx context.Context, id int, r *CacheRule) (*CacheRule, error) {
+func (c *Client) UpdateCacheRule(ctx context.Context, id int, r interface{}) (*CacheRule, error) {
 	var result CacheRule
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/cache/rules/%d", id), r, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // DeleteCacheRule deletes a cache rule by ID.

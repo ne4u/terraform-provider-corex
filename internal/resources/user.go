@@ -74,22 +74,27 @@ func (r *UserResource) Create(ctx context.Context, req resource.CreateRequest, r
 	}
 
 	u := plan.toAPI()
-	result, err := r.cli.CreateUser(ctx, u)
+	result, err := r.cli.CreateUser(ctx, requestBody(&plan, u))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create user", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
 	// Password is write-only: preserve the configured value in state.
-	if !plan.Password.IsNull() {
+	if !plan.Password.IsNull() && !plan.Password.IsUnknown() {
 		plan.Password = types.StringValue(u.Password)
 	}
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *UserResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state userModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -108,7 +113,7 @@ func (r *UserResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	}
 
 	state.fromAPI(u)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -121,18 +126,21 @@ func (r *UserResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	}
 
 	u := plan.toAPI()
-	result, err := r.cli.UpdateUser(ctx, int(plan.ID.ValueInt64()), u)
+	result, err := r.cli.UpdateUser(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, u))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update user", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
 	// Password is write-only: preserve the configured value in state.
-	if !plan.Password.IsNull() {
+	if !plan.Password.IsNull() && !plan.Password.IsUnknown() {
 		plan.Password = types.StringValue(u.Password)
 	}
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -145,7 +153,7 @@ func (r *UserResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 	}
 
 	err := r.cli.DeleteUser(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete user", err.Error())
 		return
 	}

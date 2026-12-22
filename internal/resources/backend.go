@@ -49,8 +49,20 @@ type backendModel struct {
 	HostHeader              types.String `tfsdk:"host_header"`
 	RestoreClientIP         types.Bool   `tfsdk:"restore_client_ip"`
 	ClientIPHeader          types.String `tfsdk:"client_ip_header"`
-	HaproxyOptions          types.List   `tfsdk:"haproxy_options"`
+	HaproxyOptions          []haproxyOptionModel `tfsdk:"haproxy_options"`
+	HstsEnabled             types.Bool   `tfsdk:"hsts_enabled"`
+	HstsMaxAge              types.Int64  `tfsdk:"hsts_max_age"`
+	HstsIncludeSubdomains   types.Bool   `tfsdk:"hsts_include_subdomains"`
+	HstsPreload             types.Bool   `tfsdk:"hsts_preload"`
 }
+
+// HSTS defaults applied by the API when a field is omitted.
+const (
+	backendHstsEnabledDefault           = true
+	backendHstsMaxAgeDefault            = int64(31536000)
+	backendHstsIncludeSubdomainsDefault = true
+	backendHstsPreloadDefault           = false
+)
 
 func (r *BackendResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_backend"
@@ -73,6 +85,10 @@ func (r *BackendResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"health_check_uri":      stringAttr("Health check URI.", false),
 			"health_check_method":   stringAttr("Health check HTTP method.", false),
 			"retries":               intAttr("Number of retries on connection failure.", false),
+			"hsts_enabled":            boolAttrDefaulted("Enable HSTS for this site."),
+			"hsts_max_age":            intAttrDefaulted("HSTS max age in seconds."),
+			"hsts_include_subdomains": boolAttrDefaulted("HSTS include subdomains."),
+			"hsts_preload":            boolAttrDefaulted("HSTS preload."),
 			"redispatch":            boolAttr("Enable redispatch to another server on failure.", false),
 			"stick_table":           boolAttr("Enable stick table.", false),
 			"stick_table_size":      stringAttr("Stick table size.", false),
@@ -83,15 +99,10 @@ func (r *BackendResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"restore_client_ip":     boolAttr("Restore client IP (PROXY protocol).", false),
 			"client_ip_header":      stringAttr("Client IP header name.", false),
 			"haproxy_options": schema.ListNestedAttribute{
-				Description: "Raw HAProxy options.",
+				Description: "Raw HAProxy options for this backend. When set, replaces the backend's options (an empty list removes them all); when omitted, they are not managed by this resource.",
 				Optional:    true,
 				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"target":    stringAttr("Option target (frontend/backend/global).", false),
-						"directive": stringAttr("HAProxy directive.", false),
-						"value":     stringAttr("Directive value.", false),
-						"enabled":   boolAttr("Whether this option is enabled.", false),
-					},
+					Attributes: haproxyOptionAttrs(),
 				},
 			},
 		},
@@ -111,18 +122,23 @@ func (r *BackendResource) Create(ctx context.Context, req resource.CreateRequest
 	}
 
 	b := plan.toAPI()
-	result, err := r.cli.CreateBackend(ctx, b)
+	result, err := r.cli.CreateBackend(ctx, requestBody(&plan, b, "hsts_enabled", "hsts_max_age", "hsts_include_subdomains", "hsts_preload"))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create backend", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *BackendResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state backendModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -141,7 +157,7 @@ func (r *BackendResource) Read(ctx context.Context, req resource.ReadRequest, re
 	}
 
 	state.fromAPI(b)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -154,14 +170,17 @@ func (r *BackendResource) Update(ctx context.Context, req resource.UpdateRequest
 	}
 
 	b := plan.toAPI()
-	result, err := r.cli.UpdateBackend(ctx, int(plan.ID.ValueInt64()), b)
+	result, err := r.cli.UpdateBackend(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, b, "hsts_enabled", "hsts_max_age", "hsts_include_subdomains", "hsts_preload"))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update backend", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -174,7 +193,7 @@ func (r *BackendResource) Delete(ctx context.Context, req resource.DeleteRequest
 	}
 
 	err := r.cli.DeleteBackend(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete backend", err.Error())
 		return
 	}
@@ -237,7 +256,13 @@ func (m *backendModel) toAPI() *client.Backend {
 	if !m.HostHeader.IsNull() {
 		b.HostHeader = stringPtr(m.HostHeader.ValueString())
 	}
-	// HaproxyOptions would be parsed from the nested list here.
+	b.HstsEnabled = boolOrDefault(m.HstsEnabled, backendHstsEnabledDefault)
+	b.HstsMaxAge = int64OrDefault(m.HstsMaxAge, backendHstsMaxAgeDefault)
+	b.HstsIncludeSubdomains = boolOrDefault(m.HstsIncludeSubdomains, backendHstsIncludeSubdomainsDefault)
+	b.HstsPreload = boolOrDefault(m.HstsPreload, backendHstsPreloadDefault)
+	if m.HaproxyOptions != nil {
+		b.HaproxyOptions = haproxyOptionsToAPI(m.HaproxyOptions)
+	}
 	return b
 }
 
@@ -251,9 +276,13 @@ func (m *backendModel) fromAPI(b *client.Backend) {
 	m.StickySessions = types.BoolValue(b.StickySessions)
 	if b.CookieName != nil {
 		m.CookieName = types.StringValue(*b.CookieName)
+	} else {
+		m.CookieName = types.StringNull()
 	}
 	if b.BalanceArgs != nil {
 		m.BalanceArgs = types.StringValue(*b.BalanceArgs)
+	} else {
+		m.BalanceArgs = types.StringNull()
 	}
 	m.HealthCheckEnabled = types.BoolValue(b.HealthCheckEnabled)
 	m.HealthCheckInterval = types.Int64Value(int64(b.HealthCheckInterval))
@@ -267,10 +296,22 @@ func (m *backendModel) fromAPI(b *client.Backend) {
 	m.StickTableType = types.StringValue(b.StickTableType)
 	if b.Resolvers != nil {
 		m.Resolvers = types.StringValue(*b.Resolvers)
+	} else {
+		m.Resolvers = types.StringNull()
 	}
 	if b.HostHeader != nil {
 		m.HostHeader = types.StringValue(*b.HostHeader)
+	} else {
+		m.HostHeader = types.StringNull()
 	}
 	m.RestoreClientIP = types.BoolValue(b.RestoreClientIP)
 	m.ClientIPHeader = types.StringValue(b.ClientIPHeader)
+	m.HstsEnabled = readBoolDefault(m.HstsEnabled, b.HstsEnabled, backendHstsEnabledDefault)
+	m.HstsMaxAge = readInt64Default(m.HstsMaxAge, b.HstsMaxAge, backendHstsMaxAgeDefault)
+	m.HstsIncludeSubdomains = readBoolDefault(m.HstsIncludeSubdomains, b.HstsIncludeSubdomains, backendHstsIncludeSubdomainsDefault)
+	m.HstsPreload = readBoolDefault(m.HstsPreload, b.HstsPreload, backendHstsPreloadDefault)
+	// Options are only tracked when configured here.
+	if m.HaproxyOptions != nil {
+		m.HaproxyOptions = haproxyOptionsFromAPI(b.HaproxyOptions)
+	}
 }

@@ -49,14 +49,14 @@ func (r *ApiArmorApiKeyListResource) Schema(_ context.Context, _ resource.Schema
 			"name":        stringAttr("Key list name.", true),
 			"description": stringAttr("Description.", false),
 			"entries": schema.ListNestedAttribute{
-				Description: "API key entries.",
+				Description: "API key entries. When set, replaces all keys in the list; when omitted, keys are not managed by this resource.",
 				Optional:    true,
 				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
+					Attributes: nestedAttrs(map[string]schema.Attribute{
 						"id":    idAttr(),
 						"value": stringAttrSensitive("API key value.", true),
 						"note":  stringAttr("Note for this entry.", false),
-					},
+					}),
 				},
 			},
 		},
@@ -79,15 +79,20 @@ func (r *ApiArmorApiKeyListResource) Create(ctx context.Context, req resource.Cr
 	result, err := r.cli.CreateApiArmorApiKeyList(ctx, l)
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create api armor api key list", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *ApiArmorApiKeyListResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state apiArmorApiKeyListModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -106,7 +111,7 @@ func (r *ApiArmorApiKeyListResource) Read(ctx context.Context, req resource.Read
 	}
 
 	state.fromAPI(l)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -122,11 +127,14 @@ func (r *ApiArmorApiKeyListResource) Update(ctx context.Context, req resource.Up
 	result, err := r.cli.UpdateApiArmorApiKeyList(ctx, int(plan.ID.ValueInt64()), l)
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update api armor api key list", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -139,7 +147,7 @@ func (r *ApiArmorApiKeyListResource) Delete(ctx context.Context, req resource.De
 	}
 
 	err := r.cli.DeleteApiArmorApiKeyList(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete api armor api key list", err.Error())
 		return
 	}
@@ -171,19 +179,25 @@ func (m *apiArmorApiKeyListModel) toAPI() *client.ApiArmorApiKeyList {
 	l := &client.ApiArmorApiKeyList{
 		Name: m.Name.ValueString(),
 	}
-	if !m.Description.IsNull() {
-		l.Description = nilIfEmpty(m.Description.ValueString())
+	// A configured empty string is sent as "", which clears the description.
+	if !m.Description.IsNull() && !m.Description.IsUnknown() {
+		d := m.Description.ValueString()
+		l.Description = &d
 	}
-	entries := make([]client.ApiKeyEntry, 0, len(m.Entries))
-	for _, e := range m.Entries {
-		entry := client.ApiKeyEntry{Value: e.Value.ValueString()}
-		if !e.Note.IsNull() {
-			n := e.Note.ValueString()
-			entry.Note = &n
+	// Entries left out of configuration are not sent, so the existing keys
+	// are kept.
+	if m.Entries != nil {
+		entries := make([]client.ApiKeyEntry, 0, len(m.Entries))
+		for _, e := range m.Entries {
+			entry := client.ApiKeyEntry{Value: e.Value.ValueString()}
+			if !e.Note.IsNull() && !e.Note.IsUnknown() {
+				n := e.Note.ValueString()
+				entry.Note = &n
+			}
+			entries = append(entries, entry)
 		}
-		entries = append(entries, entry)
+		l.Entries = entries
 	}
-	l.Entries = entries
 	return l
 }
 
@@ -194,6 +208,10 @@ func (m *apiArmorApiKeyListModel) fromAPI(l *client.ApiArmorApiKeyList) {
 		m.Description = types.StringValue(*l.Description)
 	} else {
 		m.Description = types.StringNull()
+	}
+	// Entries are only tracked when configured here.
+	if m.Entries == nil {
+		return
 	}
 	entries := make([]apiKeyEntryModel, 0, len(l.Entries))
 	for _, e := range l.Entries {

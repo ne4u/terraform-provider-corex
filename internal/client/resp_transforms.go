@@ -45,23 +45,23 @@ func (c *Client) GetResponseTransform(ctx context.Context, id int) (*ResponseTra
 }
 
 // CreateResponseTransform creates a new response transform rule and applies the HAProxy config.
-func (c *Client) CreateResponseTransform(ctx context.Context, t *ResponseTransform) (*ResponseTransform, error) {
+func (c *Client) CreateResponseTransform(ctx context.Context, t interface{}) (*ResponseTransform, error) {
 	var result ResponseTransform
 	err := c.CreateWithApply(ctx, "/resp-transforms", t, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // UpdateResponseTransform updates an existing response transform rule and applies the HAProxy config.
-func (c *Client) UpdateResponseTransform(ctx context.Context, id int, t *ResponseTransform) (*ResponseTransform, error) {
+func (c *Client) UpdateResponseTransform(ctx context.Context, id int, t interface{}) (*ResponseTransform, error) {
 	var result ResponseTransform
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/resp-transforms/%d", id), t, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // DeleteResponseTransform deletes a response transform rule and applies the HAProxy config.

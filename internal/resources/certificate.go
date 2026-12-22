@@ -31,7 +31,7 @@ type certificateModel struct {
 	Name           types.String `tfsdk:"name"`
 	Domain         types.String `tfsdk:"domain"`
 	Kind           types.String `tfsdk:"kind"`
-	Provider       types.String `tfsdk:"provider"`
+	Provider       types.String `tfsdk:"provider_name"`
 	Email          types.String `tfsdk:"email"`
 	IsWildcard     types.Bool   `tfsdk:"is_wildcard"`
 	AutoRenew      types.Bool   `tfsdk:"auto_renew"`
@@ -57,7 +57,7 @@ func (r *CertificateResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"name":            stringAttr("Certificate name.", true),
 			"domain":          stringAttr("Domain name for the certificate.", true),
 			"kind":            stringAttr("Certificate kind (e.g. letsencrypt, manual).", false),
-			"provider":        stringAttr("Certificate provider.", false),
+			"provider_name":   stringAttr("Certificate provider.", false),
 			"email":           stringAttr("Email used for ACME registration.", false),
 			"is_wildcard":     boolAttr("Whether the certificate is a wildcard.", false),
 			"auto_renew":      boolAttr("Whether to auto-renew the certificate.", false),
@@ -86,18 +86,23 @@ func (r *CertificateResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	c := plan.toAPI(ctx)
-	result, err := r.cli.CreateCertificate(ctx, c)
+	result, err := r.cli.CreateCertificate(ctx, requestBody(&plan, c))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create certificate", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *CertificateResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state certificateModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -116,7 +121,7 @@ func (r *CertificateResource) Read(ctx context.Context, req resource.ReadRequest
 	}
 
 	state.fromAPI(ctx, c)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -129,14 +134,17 @@ func (r *CertificateResource) Update(ctx context.Context, req resource.UpdateReq
 	}
 
 	c := plan.toAPI(ctx)
-	result, err := r.cli.UpdateCertificate(ctx, int(plan.ID.ValueInt64()), c)
+	result, err := r.cli.UpdateCertificate(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, c))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update certificate", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -149,7 +157,7 @@ func (r *CertificateResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 
 	err := r.cli.DeleteCertificate(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete certificate", err.Error())
 		return
 	}
@@ -215,8 +223,18 @@ func (m *certificateModel) fromAPI(ctx context.Context, c *client.Certificate) {
 	m.AcmeChallenge = types.StringValue(c.AcmeChallenge)
 	m.AcmeCA = types.StringValue(c.AcmeCA)
 	m.DnsProvider = types.StringValue(c.DnsProvider)
-	m.DnsCredentials = goMapToString(ctx, c.DnsCredentials)
-	m.Fullchain = types.StringValue(c.Fullchain)
-	m.Key = types.StringValue(c.Key)
-	m.Chain = types.StringValue(c.Chain)
+	// dns_credentials, fullchain, key and chain are write-only: the API
+	// does not return them, so the configured values are kept.
+	if c.DnsCredentials != nil {
+		m.DnsCredentials = goMapToString(ctx, c.DnsCredentials)
+	}
+	if c.Fullchain != "" {
+		m.Fullchain = types.StringValue(c.Fullchain)
+	}
+	if c.Key != "" {
+		m.Key = types.StringValue(c.Key)
+	}
+	if c.Chain != "" {
+		m.Chain = types.StringValue(c.Chain)
+	}
 }

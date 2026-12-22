@@ -48,18 +48,18 @@ func (r *WafExceptionResource) Schema(_ context.Context, _ resource.SchemaReques
 	resp.Schema = schema.Schema{
 		Description: "Manages a WAF exception in coreX Manager.",
 		Attributes: map[string]schema.Attribute{
-			"id":           idAttr(),
-			"waf_rule_id":  intAttr("WAF rule ID the exception applies to.", true),
-			"name":         stringAttr("Exception name.", true),
-			"rule_id":      stringAttr("ModSecurity rule ID to except.", false),
-			"rule_tag":     stringAttr("Rule tag to except.", false),
-			"rule_msg":     stringAttr("Rule message to except.", false),
-			"zone":         stringAttr("Zone (request_headers/request_body/etc.).", false),
-			"variable":     stringAttr("Variable to except.", false),
-			"matcher":      stringAttr("Matcher operator.", false),
-			"value":        stringAttr("Match value.", false),
-			"description":  stringAttr("Exception description.", false),
-			"action":       stringAttr("Action (accept/pass/etc.).", false),
+			"id":          idAttr(),
+			"waf_rule_id": intAttr("WAF rule ID the exception applies to (null = global exception).", false),
+			"name":        stringAttr("Exception name.", true),
+			"rule_id":     stringAttr("ModSecurity rule ID to except.", false),
+			"rule_tag":    stringAttr("Rule tag to except.", false),
+			"rule_msg":    stringAttr("Rule message to except.", false),
+			"zone":        stringAttr("Zone (request_headers/request_body/etc.).", false),
+			"variable":    stringAttr("Variable to except.", false),
+			"matcher":     stringAttr("Matcher operator.", false),
+			"value":       stringAttr("Match value.", false),
+			"description": stringAttr("Exception description.", false),
+			"action":      stringAttr("Action (accept/pass/etc.).", false),
 		},
 	}
 }
@@ -77,18 +77,23 @@ func (r *WafExceptionResource) Create(ctx context.Context, req resource.CreateRe
 	}
 
 	e := plan.toAPI()
-	result, err := r.cli.CreateWafException(ctx, e)
+	result, err := r.cli.CreateWafException(ctx, requestBody(&plan, e))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create WAF exception", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *WafExceptionResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state wafExceptionModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -107,7 +112,7 @@ func (r *WafExceptionResource) Read(ctx context.Context, req resource.ReadReques
 	}
 
 	state.fromAPI(e)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -120,14 +125,17 @@ func (r *WafExceptionResource) Update(ctx context.Context, req resource.UpdateRe
 	}
 
 	e := plan.toAPI()
-	result, err := r.cli.UpdateWafException(ctx, int(plan.ID.ValueInt64()), e)
+	result, err := r.cli.UpdateWafException(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, e))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update WAF exception", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -140,7 +148,7 @@ func (r *WafExceptionResource) Delete(ctx context.Context, req resource.DeleteRe
 	}
 
 	err := r.cli.DeleteWafException(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete WAF exception", err.Error())
 		return
 	}
@@ -159,13 +167,16 @@ func (r *WafExceptionResource) ImportState(ctx context.Context, req resource.Imp
 // toAPI converts the Terraform model to the API model.
 func (m *wafExceptionModel) toAPI() *client.WafException {
 	e := &client.WafException{
-		WafRuleID:   int(m.WafRuleID.ValueInt64()),
 		Name:        m.Name.ValueString(),
 		Zone:        m.Zone.ValueString(),
 		Matcher:     m.Matcher.ValueString(),
 		Value:       m.Value.ValueString(),
 		Description: m.Description.ValueString(),
 		Action:      m.Action.ValueString(),
+	}
+	if !m.WafRuleID.IsNull() {
+		v := int(m.WafRuleID.ValueInt64())
+		e.WafRuleID = &v
 	}
 	if !m.RuleID.IsNull() {
 		e.RuleID = stringPtr(m.RuleID.ValueString())
@@ -185,20 +196,32 @@ func (m *wafExceptionModel) toAPI() *client.WafException {
 // fromAPI populates the Terraform model from the API model.
 func (m *wafExceptionModel) fromAPI(e *client.WafException) {
 	m.ID = types.Int64Value(int64(e.ID))
-	m.WafRuleID = types.Int64Value(int64(e.WafRuleID))
+	if e.WafRuleID != nil {
+		m.WafRuleID = types.Int64Value(int64(*e.WafRuleID))
+	} else {
+		m.WafRuleID = types.Int64Null()
+	}
 	m.Name = types.StringValue(e.Name)
 	if e.RuleID != nil {
 		m.RuleID = types.StringValue(*e.RuleID)
+	} else {
+		m.RuleID = types.StringNull()
 	}
 	if e.RuleTag != nil {
 		m.RuleTag = types.StringValue(*e.RuleTag)
+	} else {
+		m.RuleTag = types.StringNull()
 	}
 	if e.RuleMsg != nil {
 		m.RuleMsg = types.StringValue(*e.RuleMsg)
+	} else {
+		m.RuleMsg = types.StringNull()
 	}
 	m.Zone = types.StringValue(e.Zone)
 	if e.Variable != nil {
 		m.Variable = types.StringValue(*e.Variable)
+	} else {
+		m.Variable = types.StringNull()
 	}
 	m.Matcher = types.StringValue(e.Matcher)
 	m.Value = types.StringValue(e.Value)

@@ -1,8 +1,8 @@
 package client
 
 import (
-	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -41,6 +41,10 @@ func (c *Client) loginLocked(ctx context.Context) error {
 		"password": {c.password},
 	}
 	if c.totpCode != "" {
+		if c.totpUsed {
+			return fmt.Errorf("the session token expired or was rejected, and the configured TOTP code has already been used " +
+				"(TOTP codes are single-use); use a pre-issued token for long runs, or re-run with a fresh TOTP code")
+		}
 		formData.Set("totp_code", c.totpCode)
 	}
 
@@ -73,10 +77,40 @@ func (c *Client) loginLocked(ctx context.Context) error {
 	}
 
 	c.accessToken = resp.AccessToken
-	// JWTs from coreX typically have a 24h expiry. We set a conservative 1h refresh window.
-	c.tokenExpiry = time.Now().Add(1 * time.Hour)
+	if c.totpCode != "" {
+		c.totpUsed = true
+	}
+	c.tokenExpiry = refreshTime(resp.AccessToken, time.Now())
 	return nil
 }
 
-// Suppress unused import warnings (bytes is used in client.go, but we keep it here for future use).
-var _ = bytes.NewBuffer
+// refreshTime returns when a token should be renewed: one minute before its
+// "exp" claim (or halfway, for very short-lived tokens). If the expiry cannot
+// be read, it falls back to 15 minutes; a 401 triggers a fresh login anyway.
+func refreshTime(token string, now time.Time) time.Time {
+	fallback := now.Add(15 * time.Minute)
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return fallback
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(parts[1], "="))
+	if err != nil {
+		return fallback
+	}
+	var claims struct {
+		Exp float64 `json:"exp"`
+	}
+	if json.Unmarshal(payload, &claims) != nil || claims.Exp == 0 {
+		return fallback
+	}
+	exp := time.Unix(int64(claims.Exp), 0)
+	lifetime := exp.Sub(now)
+	if lifetime <= 0 {
+		return now
+	}
+	margin := time.Minute
+	if lifetime < 2*margin {
+		margin = lifetime / 2
+	}
+	return exp.Add(-margin)
+}

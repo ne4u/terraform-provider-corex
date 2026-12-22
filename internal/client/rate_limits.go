@@ -19,6 +19,8 @@ type RateLimit struct {
 	DurationSeconds int      `json:"duration_seconds"`
 	Expression     string    `json:"expression"`
 	RateKey        string    `json:"rate_key"`
+	Consistency    *string   `json:"consistency,omitempty"`
+	Algorithm      *string   `json:"algorithm,omitempty"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
 }
@@ -43,23 +45,23 @@ func (c *Client) GetRateLimit(ctx context.Context, id int) (*RateLimit, error) {
 }
 
 // CreateRateLimit creates a new rate limit and applies the HAProxy config.
-func (c *Client) CreateRateLimit(ctx context.Context, r *RateLimit) (*RateLimit, error) {
+func (c *Client) CreateRateLimit(ctx context.Context, r interface{}) (*RateLimit, error) {
 	var result RateLimit
 	err := c.CreateWithApply(ctx, "/rate-limits", r, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // UpdateRateLimit updates an existing rate limit and applies the HAProxy config.
-func (c *Client) UpdateRateLimit(ctx context.Context, id int, r *RateLimit) (*RateLimit, error) {
+func (c *Client) UpdateRateLimit(ctx context.Context, id int, r interface{}) (*RateLimit, error) {
 	var result RateLimit
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/rate-limits/%d", id), r, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // DeleteRateLimit deletes a rate limit and applies the HAProxy config.

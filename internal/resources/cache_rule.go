@@ -70,18 +70,23 @@ func (r *CacheRuleResource) Create(ctx context.Context, req resource.CreateReque
 	}
 
 	rule := plan.toAPI()
-	result, err := r.cli.CreateCacheRule(ctx, int(plan.CacheConfigID.ValueInt64()), rule)
+	result, err := r.cli.CreateCacheRule(ctx, int(plan.CacheConfigID.ValueInt64()), requestBody(&plan, rule))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create cache rule", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *CacheRuleResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state cacheRuleModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -114,7 +119,7 @@ func (r *CacheRuleResource) Read(ctx context.Context, req resource.ReadRequest, 
 	}
 
 	state.fromAPI(found)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -127,14 +132,17 @@ func (r *CacheRuleResource) Update(ctx context.Context, req resource.UpdateReque
 	}
 
 	rule := plan.toAPI()
-	result, err := r.cli.UpdateCacheRule(ctx, int(plan.ID.ValueInt64()), rule)
+	result, err := r.cli.UpdateCacheRule(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, rule))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update cache rule", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -147,7 +155,7 @@ func (r *CacheRuleResource) Delete(ctx context.Context, req resource.DeleteReque
 	}
 
 	err := r.cli.DeleteCacheRule(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete cache rule", err.Error())
 		return
 	}

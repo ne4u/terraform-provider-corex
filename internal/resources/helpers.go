@@ -4,13 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strconv"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/ne4u/terraform-provider-corex/internal/client"
 )
 
@@ -30,6 +36,13 @@ func getClient(req resource.ConfigureRequest, resp *resource.ConfigureResponse) 
 	return cli
 }
 
+// Optional attributes are Optional+Computed: when the configuration leaves
+// one out, the server's value is used and stored, rather than Terraform
+// expecting null. UseStateForUnknown keeps the stored value during updates,
+// so unrelated changes don't show every such attribute as "known after
+// apply". Attributes that must reset to a server default when removed from
+// configuration use the *Defaulted helpers with optional_defaults.go instead.
+
 // intAttr creates a schema.Int64Attribute with optional description.
 func intAttr(desc string, req bool) schema.Int64Attribute {
 	a := schema.Int64Attribute{Description: desc}
@@ -37,8 +50,16 @@ func intAttr(desc string, req bool) schema.Int64Attribute {
 		a.Required = true
 	} else {
 		a.Optional = true
+		a.Computed = true
+		a.PlanModifiers = []planmodifier.Int64{int64planmodifier.UseStateForUnknown()}
 	}
 	return a
+}
+
+// intAttrDefaulted is an optional, non-computed Int64 attribute whose unset
+// value is sent as the API default (see optional_defaults.go).
+func intAttrDefaulted(desc string) schema.Int64Attribute {
+	return schema.Int64Attribute{Description: desc, Optional: true}
 }
 
 // intAttrComputed creates a schema.Int64Attribute that is computed (read-only).
@@ -56,8 +77,16 @@ func stringAttr(desc string, req bool) schema.StringAttribute {
 		a.Required = true
 	} else {
 		a.Optional = true
+		a.Computed = true
+		a.PlanModifiers = []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 	}
 	return a
+}
+
+// stringAttrDefaulted is an optional, non-computed String attribute whose
+// unset value is sent as the API default (see optional_defaults.go).
+func stringAttrDefaulted(desc string) schema.StringAttribute {
+	return schema.StringAttribute{Description: desc, Optional: true}
 }
 
 // stringAttrComputed creates a schema.StringAttribute that is computed (read-only).
@@ -70,16 +99,18 @@ func stringAttrComputed(desc string) schema.StringAttribute {
 
 // stringAttrSensitive creates a sensitive schema.StringAttribute.
 func stringAttrSensitive(desc string, req bool) schema.StringAttribute {
-	a := schema.StringAttribute{
+	a := stringAttr(desc, req)
+	a.Sensitive = true
+	return a
+}
+
+// stringAttrSensitiveComputed creates a sensitive, computed schema.StringAttribute.
+func stringAttrSensitiveComputed(desc string) schema.StringAttribute {
+	return schema.StringAttribute{
 		Description: desc,
 		Sensitive:   true,
+		Computed:    true,
 	}
-	if req {
-		a.Required = true
-	} else {
-		a.Optional = true
-	}
-	return a
 }
 
 // boolAttr creates a schema.BoolAttribute with optional description.
@@ -89,8 +120,16 @@ func boolAttr(desc string, req bool) schema.BoolAttribute {
 		a.Required = true
 	} else {
 		a.Optional = true
+		a.Computed = true
+		a.PlanModifiers = []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()}
 	}
 	return a
+}
+
+// boolAttrDefaulted is an optional, non-computed Bool attribute whose unset
+// value is sent as the API default (see optional_defaults.go).
+func boolAttrDefaulted(desc string) schema.BoolAttribute {
+	return schema.BoolAttribute{Description: desc, Optional: true}
 }
 
 // boolAttrComputed creates a schema.BoolAttribute that is computed (read-only).
@@ -101,59 +140,94 @@ func boolAttrComputed(desc string) schema.BoolAttribute {
 	}
 }
 
-// listAttr creates a schema.ListAttribute of strings.
-func listAttr(desc string, req bool) schema.ListAttribute {
-	a := schema.ListAttribute{
-		ElementType: types.StringType,
-		Description: desc,
-	}
+func optionalList(desc string, elem attr.Type, req bool) schema.ListAttribute {
+	a := schema.ListAttribute{ElementType: elem, Description: desc}
 	if req {
 		a.Required = true
 	} else {
 		a.Optional = true
+		a.Computed = true
+		a.PlanModifiers = []planmodifier.List{listplanmodifier.UseStateForUnknown()}
 	}
 	return a
+}
+
+func optionalMap(desc string, elem attr.Type, req bool) schema.MapAttribute {
+	a := schema.MapAttribute{ElementType: elem, Description: desc}
+	if req {
+		a.Required = true
+	} else {
+		a.Optional = true
+		a.Computed = true
+		a.PlanModifiers = []planmodifier.Map{mapplanmodifier.UseStateForUnknown()}
+	}
+	return a
+}
+
+// listAttr creates a schema.ListAttribute of strings.
+func listAttr(desc string, req bool) schema.ListAttribute {
+	return optionalList(desc, types.StringType, req)
 }
 
 // listIntAttr creates a schema.ListAttribute of int64s.
 func listIntAttr(desc string, req bool) schema.ListAttribute {
-	a := schema.ListAttribute{
-		ElementType: types.Int64Type,
-		Description: desc,
-	}
-	if req {
-		a.Required = true
-	} else {
-		a.Optional = true
-	}
-	return a
+	return optionalList(desc, types.Int64Type, req)
 }
 
 // mapAttr creates a schema.MapAttribute of strings.
 func mapAttr(desc string, req bool) schema.MapAttribute {
-	a := schema.MapAttribute{
-		ElementType: types.StringType,
-		Description: desc,
-	}
-	if req {
-		a.Required = true
-	} else {
-		a.Optional = true
-	}
+	return optionalMap(desc, types.StringType, req)
+}
+
+// keepStringState keeps a computed string's stored value during updates;
+// used for IDs and other values that never change once assigned.
+var keepStringState = []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
+
+// keepListState keeps a computed list's stored value during updates.
+var keepListState = []planmodifier.List{listplanmodifier.UseStateForUnknown()}
+
+// keepComputed keeps a computed string's stored value during updates.
+func keepComputed(a schema.StringAttribute) schema.StringAttribute {
+	a.PlanModifiers = keepStringState
 	return a
 }
 
 // idAttr returns the standard id attribute (computed, used as state key).
+// The ID never changes, so the planned value is taken from state; without
+// this it is unknown during updates and the update would target ID 0.
 func idAttr() schema.Int64Attribute {
 	return schema.Int64Attribute{
-		Description: "Numeric ID assigned by coreX.",
-		Computed:    true,
+		Description:   "Numeric ID assigned by coreX.",
+		Computed:      true,
+		PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
 	}
 }
 
-// setID sets the resource ID from an int.
-func setID(plan interface{ SetID(context.Context, types.String, diag.Diagnostics) }, id int) {
-	// This is a placeholder — actual ID setting is done in each resource.
+// nestedAttrs removes plan modifiers from attributes used inside a nested
+// list/object. UseStateForUnknown matches prior state by list index, so after
+// a reorder it would plan another element's values; inside nested objects,
+// unset attributes are left unknown and filled in from the API instead.
+func nestedAttrs(attrs map[string]schema.Attribute) map[string]schema.Attribute {
+	for k, a := range attrs {
+		switch t := a.(type) {
+		case schema.StringAttribute:
+			t.PlanModifiers = nil
+			attrs[k] = t
+		case schema.Int64Attribute:
+			t.PlanModifiers = nil
+			attrs[k] = t
+		case schema.BoolAttribute:
+			t.PlanModifiers = nil
+			attrs[k] = t
+		case schema.ListAttribute:
+			t.PlanModifiers = nil
+			attrs[k] = t
+		case schema.MapAttribute:
+			t.PlanModifiers = nil
+			attrs[k] = t
+		}
+	}
+	return attrs
 }
 
 // parseID parses a string state ID into an int.
@@ -362,62 +436,36 @@ func stringListMapToGo(ctx context.Context, m types.Map) map[string][]string {
 // goMapToStringListMap converts a Go map[string][]string to a types.Map of
 // types.List (of strings).
 func goMapToStringListMap(ctx context.Context, m map[string][]string) types.Map {
+	elemType := types.ListType{ElemType: types.StringType}
 	if m == nil {
-		return types.MapNull(types.ListType{})
+		return types.MapNull(elemType)
 	}
 	elems := make(map[string]attr.Value, len(m))
 	for k, vals := range m {
+		if vals == nil {
+			vals = []string{}
+		}
 		elems[k] = sliceToStringList(ctx, vals)
 	}
-	mp, diags := types.MapValue(types.ListType{}, elems)
+	mp, diags := types.MapValue(elemType, elems)
 	_ = diags
 	return mp
 }
 
-// notFound returns true if the error looks like a 404.
+// notFound reports whether err is an API 404.
 func notFound(err error) bool {
-	return err != nil && (contains(err.Error(), "HTTP 404") || contains(err.Error(), "not found"))
-}
-
-func contains(s, substr string) bool {
-	return len(s) >= len(substr) && (s == substr || (len(substr) > 0 && stringContains(s, substr)))
-}
-
-func stringContains(s, substr string) bool {
-	for i := 0; i <= len(s)-len(substr); i++ {
-		if s[i:i+len(substr)] == substr {
-			return true
-		}
-	}
-	return false
+	return client.IsNotFound(err)
 }
 
 // mapIntAttr creates a schema.MapAttribute of int64s.
 func mapIntAttr(desc string, req bool) schema.MapAttribute {
-	a := schema.MapAttribute{
-		ElementType: types.Int64Type,
-		Description: desc,
-	}
-	if req {
-		a.Required = true
-	} else {
-		a.Optional = true
-	}
-	return a
+	return optionalMap(desc, types.Int64Type, req)
 }
 
 // mapAttrSensitive creates a sensitive schema.MapAttribute of strings.
 func mapAttrSensitive(desc string, req bool) schema.MapAttribute {
-	a := schema.MapAttribute{
-		ElementType: types.StringType,
-		Description: desc,
-		Sensitive:   true,
-	}
-	if req {
-		a.Required = true
-	} else {
-		a.Optional = true
-	}
+	a := optionalMap(desc, types.StringType, req)
+	a.Sensitive = true
 	return a
 }
 
@@ -456,6 +504,41 @@ func goMapIntToMap(ctx context.Context, m map[string]int) types.Map {
 	mp, diags := types.MapValue(types.Int64Type, elems)
 	_ = diags
 	return mp
+}
+
+// jsonFromAPI returns the JSON-string attribute value for an API map. If the
+// prior value (plan or state) holds equivalent JSON, it is kept as written, so
+// formatting or key order in configuration doesn't cause an inconsistent
+// result or a perpetual diff.
+func jsonFromAPI(prior types.String, m map[string]interface{}) types.String {
+	if !prior.IsNull() && !prior.IsUnknown() {
+		var p interface{}
+		if json.Unmarshal([]byte(prior.ValueString()), &p) == nil {
+			var a interface{}
+			if raw, err := json.Marshal(m); err == nil && json.Unmarshal(raw, &a) == nil {
+				if pm, ok := p.(map[string]interface{}); ok && len(pm) == 0 && m == nil {
+					return prior
+				}
+				if reflect.DeepEqual(p, a) {
+					return prior
+				}
+			}
+		}
+	}
+	return types.StringValue(goMapToJSON(m))
+}
+
+// withReplace adds RequiresReplace after any existing plan modifiers.
+func withReplace[T schema.StringAttribute | schema.Int64Attribute](a T) T {
+	switch t := any(a).(type) {
+	case schema.StringAttribute:
+		t.PlanModifiers = append(append([]planmodifier.String{}, t.PlanModifiers...), stringplanmodifier.RequiresReplace())
+		return any(t).(T)
+	case schema.Int64Attribute:
+		t.PlanModifiers = append(append([]planmodifier.Int64{}, t.PlanModifiers...), int64planmodifier.RequiresReplace())
+		return any(t).(T)
+	}
+	return a
 }
 
 // jsonMapToGo parses a JSON string into a map[string]interface{}.

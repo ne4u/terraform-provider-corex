@@ -55,9 +55,9 @@ func (r *ApiArmorAuthPolicyResource) Schema(_ context.Context, _ resource.Schema
 			"listener_ids":       listIntAttr("Listener IDs.", false),
 			"backend_ids":        listIntAttr("Backend IDs.", false),
 			"auth_type":          stringAttr("Auth type (jwt, api_key, both).", false),
-			"jwt_algorithm":      stringAttr("JWT algorithm.", false),
+			"jwt_algorithm":      stringAttr("JWT algorithm: hs256/384/512 (shared secret) or rs*/ps*/es256/es384/eddsa (verified against jwt_jwks_url).", false),
 			"jwt_secret_env":     stringAttr("Env var holding the JWT secret.", false),
-			"jwt_jwks_url":       stringAttr("JWKS URL for JWT verification.", false),
+			"jwt_jwks_url":       stringAttr("JWKS URL (required for asymmetric JWT algorithms).", false),
 			"jwt_issuer":         stringAttr("Expected JWT issuer.", false),
 			"jwt_audience":       stringAttr("Expected JWT audience.", false),
 			"jwt_claim_headers":  listAttr("JWT claim headers to forward.", false),
@@ -82,18 +82,23 @@ func (r *ApiArmorAuthPolicyResource) Create(ctx context.Context, req resource.Cr
 	}
 
 	p := plan.toAPI(ctx)
-	result, err := r.cli.CreateApiArmorAuthPolicy(ctx, p)
+	result, err := r.cli.CreateApiArmorAuthPolicy(ctx, requestBody(&plan, p))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create api armor auth policy", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *ApiArmorAuthPolicyResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state apiArmorAuthPolicyModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -112,7 +117,7 @@ func (r *ApiArmorAuthPolicyResource) Read(ctx context.Context, req resource.Read
 	}
 
 	state.fromAPI(ctx, p)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -125,14 +130,17 @@ func (r *ApiArmorAuthPolicyResource) Update(ctx context.Context, req resource.Up
 	}
 
 	p := plan.toAPI(ctx)
-	result, err := r.cli.UpdateApiArmorAuthPolicy(ctx, int(plan.ID.ValueInt64()), p)
+	result, err := r.cli.UpdateApiArmorAuthPolicy(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, p))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update api armor auth policy", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -145,7 +153,7 @@ func (r *ApiArmorAuthPolicyResource) Delete(ctx context.Context, req resource.De
 	}
 
 	err := r.cli.DeleteApiArmorAuthPolicy(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete api armor auth policy", err.Error())
 		return
 	}

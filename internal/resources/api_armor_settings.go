@@ -3,6 +3,7 @@ package resources
 import (
 	"context"
 
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -23,16 +24,16 @@ func NewApiArmorSettingsResource() resource.Resource {
 }
 
 type apiArmorSettingsModel struct {
-	ID                              types.String `tfsdk:"id"`
-	ApiArmorEnabled                 types.Bool   `tfsdk:"api_armor_enabled"`
-	ApiArmorMaxBodyBytes            types.Int64  `tfsdk:"api_armor_max_body_bytes"`
-	ApiArmorModuleEnabled           types.Bool   `tfsdk:"api_armor_module_enabled"`
-	ApiArmorSchemaLearningEnabled   types.Bool   `tfsdk:"api_armor_schema_learning_enabled"`
-	ApiArmorProfilingLearningEnabled types.Bool  `tfsdk:"api_armor_profiling_learning_enabled"`
-	ApiArmorProfileRetentionDays    types.Int64  `tfsdk:"api_armor_profile_retention_days"`
-	ApiArmorScope                   types.String `tfsdk:"api_armor_scope"`
-	ApiArmorBackendIDs              types.List   `tfsdk:"api_armor_backend_ids"`
-	ApiArmorPathPatterns            types.List   `tfsdk:"api_armor_path_patterns"`
+	ID                               types.String `tfsdk:"id"`
+	ApiArmorEnabled                  types.Bool   `tfsdk:"api_armor_enabled"`
+	ApiArmorMaxBodyBytes             types.Int64  `tfsdk:"api_armor_max_body_bytes"`
+	ApiArmorModuleEnabled            types.Bool   `tfsdk:"api_armor_module_enabled"`
+	ApiArmorSchemaLearningEnabled    types.Bool   `tfsdk:"api_armor_schema_learning_enabled"`
+	ApiArmorProfilingLearningEnabled types.Bool   `tfsdk:"api_armor_profiling_learning_enabled"`
+	ApiArmorProfileRetentionDays     types.Int64  `tfsdk:"api_armor_profile_retention_days"`
+	ApiArmorScope                    types.String `tfsdk:"api_armor_scope"`
+	ApiArmorBackendIDs               types.List   `tfsdk:"api_armor_backend_ids"`
+	ApiArmorPathPatterns             types.List   `tfsdk:"api_armor_path_patterns"`
 }
 
 func (r *ApiArmorSettingsResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -46,16 +47,17 @@ func (r *ApiArmorSettingsResource) Schema(_ context.Context, _ resource.SchemaRe
 			"id": schema.StringAttribute{
 				Description: "Fixed singleton identifier.",
 				Computed:    true,
+				PlanModifiers: keepStringState,
 			},
-			"api_armor_enabled":                  boolAttr("Master toggle for API Armor.", false),
-			"api_armor_max_body_bytes":           intAttr("Max request body size for inspection (bytes).", false),
-			"api_armor_module_enabled":           boolAttr("Use Rust Lua module (true) vs Lua fallback (false).", false),
-			"api_armor_schema_learning_enabled":  boolAttr("Enable learned schema inference.", false),
+			"api_armor_enabled":                    boolAttr("Master toggle for API Armor.", false),
+			"api_armor_max_body_bytes":             intAttr("Max request body size for inspection (bytes).", false),
+			"api_armor_module_enabled":             boolAttr("Use Rust Lua module (true) vs Lua fallback (false).", false),
+			"api_armor_schema_learning_enabled":    boolAttr("Enable learned schema inference.", false),
 			"api_armor_profiling_learning_enabled": boolAttr("Enable behavioral profile learning.", false),
-			"api_armor_profile_retention_days":   intAttr("Retention for behavioral profiles and anomalies (days).", false),
-			"api_armor_scope":                    stringAttr("API Armor scope: listener, backend, or path.", false),
-			"api_armor_backend_ids":              listIntAttr("Backend IDs to protect when scope is backend/path.", false),
-			"api_armor_path_patterns":            listAttr("Path regex patterns to protect when scope is path.", false),
+			"api_armor_profile_retention_days":     intAttr("Retention for behavioral profiles and anomalies (days).", false),
+			"api_armor_scope":                      stringAttr("API Armor scope: listener, backend, or path.", false),
+			"api_armor_backend_ids":                listIntAttr("Backend IDs to protect when scope is backend/path.", false),
+			"api_armor_path_patterns":              listAttr("Path regex patterns to protect when scope is path.", false),
 		},
 	}
 }
@@ -73,19 +75,24 @@ func (r *ApiArmorSettingsResource) Create(ctx context.Context, req resource.Crea
 	}
 
 	s := plan.toAPI(ctx)
-	result, err := r.cli.UpdateApiArmorSettings(ctx, s)
+	result, err := r.cli.UpdateApiArmorSettings(ctx, requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to set api armor settings", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
 	plan.ID = types.StringValue(apiArmorSettingsID)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *ApiArmorSettingsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state apiArmorSettingsModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -105,7 +112,7 @@ func (r *ApiArmorSettingsResource) Read(ctx context.Context, req resource.ReadRe
 
 	state.fromAPI(ctx, s)
 	state.ID = types.StringValue(apiArmorSettingsID)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -118,21 +125,29 @@ func (r *ApiArmorSettingsResource) Update(ctx context.Context, req resource.Upda
 	}
 
 	s := plan.toAPI(ctx)
-	result, err := r.cli.UpdateApiArmorSettings(ctx, s)
+	result, err := r.cli.UpdateApiArmorSettings(ctx, requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update api armor settings", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
 	plan.ID = types.StringValue(apiArmorSettingsID)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *ApiArmorSettingsResource) Delete(ctx context.Context, _ resource.DeleteRequest, _ *resource.DeleteResponse) {
 	// Singleton: delete is a no-op.
 	_ = ctx
+}
+
+func (r *ApiArmorSettingsResource) ImportState(ctx context.Context, _ resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	// Singleton: any import ID is accepted; the fixed identifier is set on Read.
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), types.StringValue(apiArmorSettingsID))...)
 }
 
 func (m *apiArmorSettingsModel) toAPI(ctx context.Context) *client.ApiArmorSettings {

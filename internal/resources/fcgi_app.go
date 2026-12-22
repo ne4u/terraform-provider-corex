@@ -47,6 +47,12 @@ type fcgiParamModel struct {
 	Value types.String `tfsdk:"value"`
 }
 
+// API defaults for the deprecated HAProxy-only FastCGI fields.
+const (
+	fcgiMpxsConnsDefault = false
+	fcgiMaxReqsDefault   = int64(1)
+)
+
 func (r *FcgiAppResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_fcgi_app"
 }
@@ -62,15 +68,17 @@ func (r *FcgiAppResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"index":       stringAttr("Index file.", false),
 			"path_info":   stringAttr("PATH_INFO value.", false),
 			"keep_conn":   boolAttr("Keep FastCGI connections alive.", false),
-			"mpxs_conns":  boolAttr("Enable multiplexed connections.", false),
-			"max_reqs":    intAttr("Maximum requests per connection.", false),
+			"mpxs_conns":  boolAttrDefaulted("Deprecated. Enable multiplexed connections — no Angie equivalent; new non-default writes are rejected."),
+			"max_reqs":    intAttrDefaulted("Deprecated. Maximum requests per connection — no Angie equivalent; new non-default writes are rejected."),
 			"params": schema.ListNestedAttribute{
 				Description: "FastCGI parameters.",
 				Optional:    true,
+				Computed:    true,
+				PlanModifiers: keepListState,
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"name":  stringAttr("Parameter name.", true),
-						"value": stringAttr("Parameter value.", false),
+						"value": stringAttr("Parameter value.", true),
 					},
 				},
 			},
@@ -91,18 +99,23 @@ func (r *FcgiAppResource) Create(ctx context.Context, req resource.CreateRequest
 	}
 
 	a := plan.toAPI(ctx)
-	result, err := r.cli.CreateFcgiApp(ctx, a)
+	result, err := r.cli.CreateFcgiApp(ctx, requestBody(&plan, a, "mpxs_conns", "max_reqs"))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create FastCGI app", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *FcgiAppResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state fcgiAppModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -121,7 +134,7 @@ func (r *FcgiAppResource) Read(ctx context.Context, req resource.ReadRequest, re
 	}
 
 	state.fromAPI(ctx, a)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -134,14 +147,17 @@ func (r *FcgiAppResource) Update(ctx context.Context, req resource.UpdateRequest
 	}
 
 	a := plan.toAPI(ctx)
-	result, err := r.cli.UpdateFcgiApp(ctx, int(plan.ID.ValueInt64()), a)
+	result, err := r.cli.UpdateFcgiApp(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, a, "mpxs_conns", "max_reqs"))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update FastCGI app", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -154,7 +170,7 @@ func (r *FcgiAppResource) Delete(ctx context.Context, req resource.DeleteRequest
 	}
 
 	err := r.cli.DeleteFcgiApp(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete FastCGI app", err.Error())
 		return
 	}
@@ -193,8 +209,10 @@ func (m *fcgiAppModel) toAPI(ctx context.Context) *client.FcgiApp {
 		Index:       m.Index.ValueString(),
 		PathInfo:    m.PathInfo.ValueString(),
 		KeepConn:    m.KeepConn.ValueBool(),
-		MpxsConns:   m.MpxsConns.ValueBool(),
-		MaxReqs:     int(m.MaxReqs.ValueInt64()),
+		// Deprecated fields: send the API defaults when unset (the API rejects
+		// other new values, and max_reqs must be >= 1).
+		MpxsConns:   *boolOrDefault(m.MpxsConns, fcgiMpxsConnsDefault),
+		MaxReqs:     int(*int64OrDefault(m.MaxReqs, fcgiMaxReqsDefault)),
 		Params:      fcgiParamsToAPI(ctx, m.Params),
 	}
 }
@@ -208,8 +226,9 @@ func (m *fcgiAppModel) fromAPI(ctx context.Context, a *client.FcgiApp) {
 	m.Index = types.StringValue(a.Index)
 	m.PathInfo = types.StringValue(a.PathInfo)
 	m.KeepConn = types.BoolValue(a.KeepConn)
-	m.MpxsConns = types.BoolValue(a.MpxsConns)
-	m.MaxReqs = types.Int64Value(int64(a.MaxReqs))
+	mpxs, maxReqs := a.MpxsConns, int64(a.MaxReqs)
+	m.MpxsConns = readBoolDefault(m.MpxsConns, &mpxs, fcgiMpxsConnsDefault)
+	m.MaxReqs = readInt64Default(m.MaxReqs, &maxReqs, fcgiMaxReqsDefault)
 	m.Params = fcgiParamsFromAPI(ctx, a.Params)
 }
 

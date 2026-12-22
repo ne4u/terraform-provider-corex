@@ -9,8 +9,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/ne4u/terraform-provider-corex/internal/client"
 )
@@ -47,6 +47,7 @@ func (r *McpTeamMemberResource) Schema(_ context.Context, _ resource.SchemaReque
 			"id": schema.StringAttribute{
 				Description: "Composite ID in the format {team_id}:{user_id}.",
 				Computed:    true,
+				PlanModifiers: keepStringState,
 			},
 			"team_id": teamIDAttr,
 			"user_id": userIDAttr,
@@ -76,7 +77,7 @@ func (r *McpTeamMemberResource) Create(ctx context.Context, req resource.CreateR
 	}
 
 	plan.ID = types.StringValue(fmt.Sprintf("%d:%d", teamID, userID))
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -114,7 +115,7 @@ func (r *McpTeamMemberResource) Read(ctx context.Context, req resource.ReadReque
 	}
 
 	state.ID = types.StringValue(fmt.Sprintf("%d:%d", teamID, userID))
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -134,7 +135,7 @@ func (r *McpTeamMemberResource) Delete(ctx context.Context, req resource.DeleteR
 	userID := int(state.UserID.ValueInt64())
 
 	err := r.cli.RemoveMcpTeamMember(ctx, teamID, userID)
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to remove MCP team member", err.Error())
 		return
 	}
@@ -143,20 +144,53 @@ func (r *McpTeamMemberResource) Delete(ctx context.Context, req resource.DeleteR
 func (r *McpTeamMemberResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	parts := strings.SplitN(req.ID, ":", 2)
 	if len(parts) != 2 {
-		resp.Diagnostics.AddError("Invalid import ID", "Expected format {team_id}:{user_id}")
+		resp.Diagnostics.AddError("Invalid import ID", "Expected format {team_name}:{user_username} or {team_id}:{user_id}")
 		return
 	}
+
+	// Each part is resolved on its own. A numeric part is an ID, so an
+	// existing "{team_id}:{user_id}" import keeps meaning the same IDs even
+	// if a team or user happens to be named with digits; anything else is
+	// looked up by team name/slug or username.
 	teamID, err := strconv.Atoi(parts[0])
 	if err != nil {
-		resp.Diagnostics.AddError("Invalid team_id in import ID", err.Error())
-		return
+		teams, listErr := r.cli.ListMcpTeams(ctx)
+		if listErr != nil {
+			resp.Diagnostics.AddError("Failed to list MCP teams for import", listErr.Error())
+			return
+		}
+		found := false
+		for _, t := range teams {
+			if t.Name == parts[0] || t.Slug == parts[0] {
+				teamID, found = t.ID, true
+				break
+			}
+		}
+		if !found {
+			resp.Diagnostics.AddError("MCP team not found", fmt.Sprintf("No team with name, slug or ID %q", parts[0]))
+			return
+		}
 	}
 	userID, err := strconv.Atoi(parts[1])
 	if err != nil {
-		resp.Diagnostics.AddError("Invalid user_id in import ID", err.Error())
-		return
+		users, listErr := r.cli.ListUsers(ctx)
+		if listErr != nil {
+			resp.Diagnostics.AddError("Failed to list users for import", listErr.Error())
+			return
+		}
+		found := false
+		for _, u := range users {
+			if u.Username == parts[1] {
+				userID, found = u.ID, true
+				break
+			}
+		}
+		if !found {
+			resp.Diagnostics.AddError("User not found", fmt.Sprintf("No user with username or ID %q", parts[1]))
+			return
+		}
 	}
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), types.StringValue(req.ID))...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), types.StringValue(fmt.Sprintf("%d:%d", teamID, userID)))...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("team_id"), types.Int64Value(int64(teamID)))...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("user_id"), types.Int64Value(int64(userID)))...)
 }

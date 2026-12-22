@@ -46,23 +46,23 @@ func (c *Client) GetSecurityRule(ctx context.Context, id int) (*SecurityRule, er
 }
 
 // CreateSecurityRule creates a new security rule and applies the HAProxy config.
-func (c *Client) CreateSecurityRule(ctx context.Context, r *SecurityRule) (*SecurityRule, error) {
+func (c *Client) CreateSecurityRule(ctx context.Context, r interface{}) (*SecurityRule, error) {
 	var result SecurityRule
 	err := c.CreateWithApply(ctx, "/security-rules", r, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // UpdateSecurityRule updates an existing security rule and applies the HAProxy config.
-func (c *Client) UpdateSecurityRule(ctx context.Context, id int, r *SecurityRule) (*SecurityRule, error) {
+func (c *Client) UpdateSecurityRule(ctx context.Context, id int, r interface{}) (*SecurityRule, error) {
 	var result SecurityRule
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/security-rules/%d", id), r, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // DeleteSecurityRule deletes a security rule and applies the HAProxy config.

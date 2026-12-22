@@ -88,7 +88,7 @@ provider "corex" {
 - `corex_security_rule` — Expression-based security rule
 
 ### WAF
-- `corex_waf_rule` — WAF rule (Coraza/ModSecurity)
+- `corex_waf_rule` — WAF rule (ModSecurity/CRS)
 - `corex_waf_exception` — WAF rule exception
 
 ### Traffic
@@ -106,8 +106,8 @@ provider "corex" {
 - `corex_cache_rule` — Cache rule (child of cache config)
 
 ### Observability
-- `corex_log_destination` — Log destination (syslog/file)
-- `corex_logged_field` — Custom logged field
+- `corex_vector_sink` — Vector log sink (S3, Datadog, Elasticsearch, HTTP, Splunk, …)
+- `corex_vector_sources` — Vector log sources (singleton; sources follow enabled sinks)
 
 ### Management
 - `corex_user` — User account
@@ -198,6 +198,62 @@ The following imperative/action endpoints are not managed by Terraform (they don
 After every Create/Update/Delete on HAProxy control-plane resources (backends, listeners, WAF rules, etc.), the provider automatically calls `POST /config/apply` and polls the async task until completion. This ensures changes are immediately active in HAProxy.
 
 MCP Gateway resources do NOT trigger auto-apply — they auto-regenerate the gateway config bundle server-side.
+
+If the change is saved but the config apply fails (for example `haproxy -c`
+rejects it), Terraform reports an error and:
+
+- **Create**: records the new object as *tainted*, so it isn't orphaned. The
+  next `terraform apply` replaces it, which gives it a new ID.
+- **Update**: keeps the previous values in state and flags the resource. While
+  the flag is set, refresh leaves the state as is and warns "Configuration
+  apply pending", so the change stays in the plan. The next successful
+  `terraform apply` sends it again, applies the config and clears the flag.
+- **Delete**: keeps the resource in state. The next apply finds it already
+  deleted and only retries the config apply.
+
+To push saved changes without Terraform, call `POST /config/apply` in coreX
+Manager.
+
+## Upgrading
+
+Changes that need configuration updates:
+
+- **HSTS moved from `corex_cipher_suite` to `corex_backend`.** coreX now sets
+  HSTS per site, so `hsts_enabled`, `hsts_max_age`, `hsts_include_subdomains`
+  and `hsts_preload` are backend attributes. Move them from cipher suites to
+  the backends they apply to.
+- **`corex_log_destination` and `corex_logged_field` were removed.** coreX
+  forwards logs through Vector now; use `corex_vector_sink`.
+- **`corex_vector_sources` doesn't change coreX.** A source is on exactly
+  when an enabled `corex_vector_sink` uses it. The resource warns when the
+  configured sources differ from that.
+
+Attributes added alongside these (`corex_rate_limit` `algorithm`/`consistency`,
+`corex_waf_rule` `rate_*`, backend HSTS) are optional. When left unset, the
+provider sends the coreX default and keeps them out of plans.
+
+## Optional attributes
+
+Most optional attributes are optional and computed. When one is left out of
+configuration, the provider doesn't send it: coreX applies its default on
+create and keeps the current value on update, and the value coreX stores
+shows in state. Removing such an attribute from configuration keeps its
+current value; set it explicitly to change it back.
+
+The exceptions reset to the coreX default when removed from configuration:
+backend HSTS settings, `corex_rate_limit` `algorithm`/`consistency`,
+`corex_waf_rule` `rate_*`, `corex_fcgi_app` `mpxs_conns`/`max_reqs`, and
+`corex_vector_sink` `source`/`enabled`.
+
+Nested lists that other resources can also manage (security list `entries`,
+`corex_api_armor_api_key_list` `entries`, `corex_backend` `haproxy_options`,
+`corex_backend_rule` `conditions`, `corex_ha_config` `haproxy_instances` and
+`keepalived`) are only managed when set. An empty list clears them; leaving
+the attribute out leaves them alone.
+
+Write-only values (certificate `key`/`fullchain`/`chain`/`dns_credentials`,
+captcha secrets, HA passwords) are never returned by coreX, so changes made
+outside Terraform don't show up in plans.
 
 ## Development
 

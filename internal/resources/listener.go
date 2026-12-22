@@ -86,18 +86,23 @@ func (r *ListenerResource) Create(ctx context.Context, req resource.CreateReques
 	}
 
 	l := plan.toAPI(ctx)
-	result, err := r.cli.CreateListener(ctx, l)
+	result, err := r.cli.CreateListener(ctx, requestBody(&plan, l))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create listener", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *ListenerResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state listenerModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -116,7 +121,7 @@ func (r *ListenerResource) Read(ctx context.Context, req resource.ReadRequest, r
 	}
 
 	state.fromAPI(ctx, l)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -129,14 +134,17 @@ func (r *ListenerResource) Update(ctx context.Context, req resource.UpdateReques
 	}
 
 	l := plan.toAPI(ctx)
-	result, err := r.cli.UpdateListener(ctx, int(plan.ID.ValueInt64()), l)
+	result, err := r.cli.UpdateListener(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, l))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update listener", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -149,7 +157,7 @@ func (r *ListenerResource) Delete(ctx context.Context, req resource.DeleteReques
 	}
 
 	err := r.cli.DeleteListener(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete listener", err.Error())
 		return
 	}
@@ -225,12 +233,18 @@ func (m *listenerModel) fromAPI(ctx context.Context, l *client.Listener) {
 	m.ForceHTTPS = types.BoolValue(l.ForceHTTPS)
 	if l.CertificateID != nil {
 		m.CertificateID = types.Int64Value(int64(*l.CertificateID))
+	} else {
+		m.CertificateID = types.Int64Null()
 	}
 	m.CertificateIDs = sliceToIntList(ctx, l.CertificateIDs)
 	if l.ALPN != nil {
 		m.ALPN = types.StringValue(*l.ALPN)
+	} else {
+		m.ALPN = types.StringNull()
 	}
 	if l.DefaultBackendID != nil {
 		m.DefaultBackendID = types.Int64Value(int64(*l.DefaultBackendID))
+	} else {
+		m.DefaultBackendID = types.Int64Null()
 	}
 }

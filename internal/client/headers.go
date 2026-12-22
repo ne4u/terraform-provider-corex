@@ -52,23 +52,23 @@ func (c *Client) GetResponseHeader(ctx context.Context, id int) (*ResponseHeader
 }
 
 // CreateResponseHeader creates a new response header rule and applies the HAProxy config.
-func (c *Client) CreateResponseHeader(ctx context.Context, h *ResponseHeader) (*ResponseHeader, error) {
+func (c *Client) CreateResponseHeader(ctx context.Context, h interface{}) (*ResponseHeader, error) {
 	var result ResponseHeader
 	err := c.CreateWithApply(ctx, "/response-headers", h, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // UpdateResponseHeader updates an existing response header rule and applies the HAProxy config.
-func (c *Client) UpdateResponseHeader(ctx context.Context, id int, h *ResponseHeader) (*ResponseHeader, error) {
+func (c *Client) UpdateResponseHeader(ctx context.Context, id int, h interface{}) (*ResponseHeader, error) {
 	var result ResponseHeader
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/response-headers/%d", id), h, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // DeleteResponseHeader deletes a response header rule and applies the HAProxy config.
@@ -96,23 +96,23 @@ func (c *Client) GetRequestHeader(ctx context.Context, id int) (*RequestHeader, 
 }
 
 // CreateRequestHeader creates a new request header rule and applies the HAProxy config.
-func (c *Client) CreateRequestHeader(ctx context.Context, h *RequestHeader) (*RequestHeader, error) {
+func (c *Client) CreateRequestHeader(ctx context.Context, h interface{}) (*RequestHeader, error) {
 	var result RequestHeader
 	err := c.CreateWithApply(ctx, "/request-headers", h, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // UpdateRequestHeader updates an existing request header rule and applies the HAProxy config.
-func (c *Client) UpdateRequestHeader(ctx context.Context, id int, h *RequestHeader) (*RequestHeader, error) {
+func (c *Client) UpdateRequestHeader(ctx context.Context, id int, h interface{}) (*RequestHeader, error) {
 	var result RequestHeader
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/request-headers/%d", id), h, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 // DeleteRequestHeader deletes a request header rule and applies the HAProxy config.

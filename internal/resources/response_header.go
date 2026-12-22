@@ -67,18 +67,23 @@ func (r *ResponseHeaderResource) Create(ctx context.Context, req resource.Create
 	}
 
 	h := plan.toAPI(ctx)
-	result, err := r.cli.CreateResponseHeader(ctx, h)
+	result, err := r.cli.CreateResponseHeader(ctx, requestBody(&plan, h))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create response header", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *ResponseHeaderResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state responseHeaderModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -97,7 +102,7 @@ func (r *ResponseHeaderResource) Read(ctx context.Context, req resource.ReadRequ
 	}
 
 	state.fromAPI(ctx, h)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -110,14 +115,17 @@ func (r *ResponseHeaderResource) Update(ctx context.Context, req resource.Update
 	}
 
 	h := plan.toAPI(ctx)
-	result, err := r.cli.UpdateResponseHeader(ctx, int(plan.ID.ValueInt64()), h)
+	result, err := r.cli.UpdateResponseHeader(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, h))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update response header", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -130,7 +138,7 @@ func (r *ResponseHeaderResource) Delete(ctx context.Context, req resource.Delete
 	}
 
 	err := r.cli.DeleteResponseHeader(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete response header", err.Error())
 		return
 	}

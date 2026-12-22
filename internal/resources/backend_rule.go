@@ -68,16 +68,16 @@ func (r *BackendRuleResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"value":          stringAttr("Top-level condition value.", false),
 			"enabled":        boolAttr("Whether this rule is enabled.", false),
 			"conditions": schema.ListNestedAttribute{
-				Description: "List of conditions for this rule.",
+				Description: "List of conditions for this rule. When omitted, conditions are not managed by this resource.",
 				Optional:    true,
 				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
+					Attributes: nestedAttrs(map[string]schema.Attribute{
 						"condition_type": stringAttr("Condition type.", false),
 						"condition_name": stringAttr("Condition name.", false),
 						"operator":       stringAttr("Condition operator.", false),
 						"value":          stringAttr("Condition value.", false),
 						"join":           stringAttr("Join operator with the next condition (and/or).", false),
-					},
+					}),
 				},
 			},
 		},
@@ -97,18 +97,23 @@ func (r *BackendRuleResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	rule := plan.toAPI()
-	result, err := r.cli.CreateBackendRule(ctx, rule)
+	result, err := r.cli.CreateBackendRule(ctx, requestBody(&plan, rule))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create backend rule", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *BackendRuleResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state backendRuleModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -133,7 +138,7 @@ func (r *BackendRuleResource) Read(ctx context.Context, req resource.ReadRequest
 	state.fromAPI(rule)
 	state.ListenerID = listenerID
 	state.BackendID = backendID
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -146,14 +151,17 @@ func (r *BackendRuleResource) Update(ctx context.Context, req resource.UpdateReq
 	}
 
 	rule := plan.toAPI()
-	result, err := r.cli.UpdateBackendRule(ctx, int(plan.ID.ValueInt64()), rule)
+	result, err := r.cli.UpdateBackendRule(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, rule))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update backend rule", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -166,7 +174,7 @@ func (r *BackendRuleResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 
 	err := r.cli.DeleteBackendRule(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete backend rule", err.Error())
 		return
 	}
@@ -201,6 +209,9 @@ func (m *backendRuleModel) toAPI() *client.BackendRule {
 	if !m.Value.IsNull() {
 		rule.Value = stringPtr(m.Value.ValueString())
 	}
+	if m.Conditions != nil {
+		rule.Conditions = []client.BackendRuleCondition{}
+	}
 	for _, c := range m.Conditions {
 		cond := client.BackendRuleCondition{
 			ConditionType: c.ConditionType.ValueString(),
@@ -229,12 +240,22 @@ func (m *backendRuleModel) fromAPI(r *client.BackendRule) {
 	m.Enabled = types.BoolValue(r.Enabled)
 	if r.Name != nil {
 		m.Name = types.StringValue(*r.Name)
+	} else {
+		m.Name = types.StringNull()
 	}
 	if r.ConditionName != nil {
 		m.ConditionName = types.StringValue(*r.ConditionName)
+	} else {
+		m.ConditionName = types.StringNull()
 	}
 	if r.Value != nil {
 		m.Value = types.StringValue(*r.Value)
+	} else {
+		m.Value = types.StringNull()
+	}
+	// Conditions are only tracked when configured here.
+	if m.Conditions == nil {
+		return
 	}
 	m.Conditions = make([]backendRuleConditionModel, 0, len(r.Conditions))
 	for _, c := range r.Conditions {
@@ -245,9 +266,13 @@ func (m *backendRuleModel) fromAPI(r *client.BackendRule) {
 		}
 		if c.ConditionName != nil {
 			cm.ConditionName = types.StringValue(*c.ConditionName)
+		} else {
+			cm.ConditionName = types.StringNull()
 		}
 		if c.Value != nil {
 			cm.Value = types.StringValue(*c.Value)
+		} else {
+			cm.Value = types.StringNull()
 		}
 		m.Conditions = append(m.Conditions, cm)
 	}

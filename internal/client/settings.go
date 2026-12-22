@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"fmt"
+	"net/url"
 )
 
 // Setting represents a key/value setting in coreX Manager.
@@ -14,7 +15,7 @@ type Setting struct {
 // GetSetting retrieves a setting by key.
 func (c *Client) GetSetting(ctx context.Context, key string) (*Setting, error) {
 	var s Setting
-	err := c.Get(ctx, fmt.Sprintf("/settings/%s", key), &s)
+	err := c.Get(ctx, fmt.Sprintf("/settings/%s", url.PathEscape(key)), &s)
 	if err != nil {
 		return nil, err
 	}
@@ -24,12 +25,12 @@ func (c *Client) GetSetting(ctx context.Context, key string) (*Setting, error) {
 // SetSetting sets a setting value via PUT.
 func (c *Client) SetSetting(ctx context.Context, key, value string) error {
 	body := map[string]string{"value": value}
-	return c.Put(ctx, fmt.Sprintf("/settings/%s", key), body, nil)
+	return c.Put(ctx, fmt.Sprintf("/settings/%s", url.PathEscape(key)), body, nil)
 }
 
 // DeleteSetting deletes a setting by key.
 func (c *Client) DeleteSetting(ctx context.Context, key string) error {
-	return c.Delete(ctx, fmt.Sprintf("/settings/%s", key))
+	return c.Delete(ctx, fmt.Sprintf("/settings/%s", url.PathEscape(key)))
 }
 
 // --- MaxMind license key ---

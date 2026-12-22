@@ -37,6 +37,10 @@ type Backend struct {
 	HostHeader            *string                `json:"host_header"`
 	RestoreClientIP       bool                   `json:"restore_client_ip"`
 	ClientIPHeader        string                 `json:"client_ip_header"`
+	HstsEnabled           *bool                  `json:"hsts_enabled,omitempty"`
+	HstsMaxAge            *int64                 `json:"hsts_max_age,omitempty"`
+	HstsIncludeSubdomains *bool                  `json:"hsts_include_subdomains,omitempty"`
+	HstsPreload           *bool                  `json:"hsts_preload,omitempty"`
 	FcgiAppID             *int                   `json:"fcgi_app_id"`
 	Options               map[string]interface{} `json:"options"`
 	HaproxyOptions        []HaproxyOption        `json:"haproxy_options"`
@@ -132,22 +136,22 @@ func (c *Client) GetBackend(ctx context.Context, id int) (*Backend, error) {
 	return &b, nil
 }
 
-func (c *Client) CreateBackend(ctx context.Context, b *Backend) (*Backend, error) {
+func (c *Client) CreateBackend(ctx context.Context, b interface{}) (*Backend, error) {
 	var result Backend
 	err := c.CreateWithApply(ctx, "/backends", b, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
-func (c *Client) UpdateBackend(ctx context.Context, id int, b *Backend) (*Backend, error) {
+func (c *Client) UpdateBackend(ctx context.Context, id int, b interface{}) (*Backend, error) {
 	var result Backend
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/backends/%d", id), b, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 func (c *Client) DeleteBackend(ctx context.Context, id int) error {
@@ -165,22 +169,22 @@ func (c *Client) GetServer(ctx context.Context, id int) (*Server, error) {
 	return &s, nil
 }
 
-func (c *Client) AddServer(ctx context.Context, backendID int, s *Server) (*Server, error) {
+func (c *Client) AddServer(ctx context.Context, backendID int, s interface{}) (*Server, error) {
 	var result Server
 	err := c.CreateWithApply(ctx, fmt.Sprintf("/backends/%d/servers", backendID), s, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
-func (c *Client) UpdateServer(ctx context.Context, id int, s *Server) (*Server, error) {
+func (c *Client) UpdateServer(ctx context.Context, id int, s interface{}) (*Server, error) {
 	var result Server
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/servers/%d", id), s, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 func (c *Client) DeleteServer(ctx context.Context, id int) error {
@@ -195,13 +199,13 @@ func (c *Client) ListBackendRules(ctx context.Context) ([]BackendRule, error) {
 	return rules, err
 }
 
-func (c *Client) CreateBackendRule(ctx context.Context, r *BackendRule) (*BackendRule, error) {
+func (c *Client) CreateBackendRule(ctx context.Context, r interface{}) (*BackendRule, error) {
 	var result BackendRule
 	err := c.CreateWithApply(ctx, "/backend-rules", r, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 func (c *Client) GetBackendRule(ctx context.Context, id int) (*BackendRule, error) {
@@ -213,13 +217,13 @@ func (c *Client) GetBackendRule(ctx context.Context, id int) (*BackendRule, erro
 	return &r, nil
 }
 
-func (c *Client) UpdateBackendRule(ctx context.Context, id int, r *BackendRule) (*BackendRule, error) {
+func (c *Client) UpdateBackendRule(ctx context.Context, id int, r interface{}) (*BackendRule, error) {
 	var result BackendRule
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/backend-rules/%d", id), r, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 func (c *Client) DeleteBackendRule(ctx context.Context, id int) error {

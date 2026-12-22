@@ -116,20 +116,25 @@ func (r *ServerResource) Create(ctx context.Context, req resource.CreateRequest,
 	}
 
 	s := plan.toAPI()
-	result, err := r.cli.AddServer(ctx, int(plan.BackendID.ValueInt64()), s)
+	result, err := r.cli.AddServer(ctx, int(plan.BackendID.ValueInt64()), requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create server", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
 	// Preserve backend_id from the plan since the API result may not echo it.
 	plan.BackendID = types.Int64Value(int64(s.BackendID))
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *ServerResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state serverModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -151,7 +156,7 @@ func (r *ServerResource) Read(ctx context.Context, req resource.ReadRequest, res
 	backendID := state.BackendID
 	state.fromAPI(s)
 	state.BackendID = backendID
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -164,15 +169,18 @@ func (r *ServerResource) Update(ctx context.Context, req resource.UpdateRequest,
 	}
 
 	s := plan.toAPI()
-	result, err := r.cli.UpdateServer(ctx, int(plan.ID.ValueInt64()), s)
+	result, err := r.cli.UpdateServer(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update server", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
 	plan.BackendID = types.Int64Value(int64(s.BackendID))
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -185,7 +193,7 @@ func (r *ServerResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	}
 
 	err := r.cli.DeleteServer(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete server", err.Error())
 		return
 	}
@@ -294,47 +302,77 @@ func (m *serverModel) fromAPI(s *client.Server) {
 	m.Protocol = types.StringValue(s.Protocol)
 	if s.Inter != nil {
 		m.Inter = types.Int64Value(int64(*s.Inter))
+	} else {
+		m.Inter = types.Int64Null()
 	}
 	if s.Rise != nil {
 		m.Rise = types.Int64Value(int64(*s.Rise))
+	} else {
+		m.Rise = types.Int64Null()
 	}
 	if s.Fall != nil {
 		m.Fall = types.Int64Value(int64(*s.Fall))
+	} else {
+		m.Fall = types.Int64Null()
 	}
 	if s.Slowstart != nil {
 		m.Slowstart = types.Int64Value(int64(*s.Slowstart))
+	} else {
+		m.Slowstart = types.Int64Null()
 	}
 	if s.Maxqueue != nil {
 		m.Maxqueue = types.Int64Value(int64(*s.Maxqueue))
+	} else {
+		m.Maxqueue = types.Int64Null()
 	}
 	if s.Verify != nil {
 		m.Verify = types.StringValue(*s.Verify)
+	} else {
+		m.Verify = types.StringNull()
 	}
 	if s.Verifyhost != nil {
 		m.Verifyhost = types.StringValue(*s.Verifyhost)
+	} else {
+		m.Verifyhost = types.StringNull()
 	}
 	if s.Ciphers != nil {
 		m.Ciphers = types.StringValue(*s.Ciphers)
+	} else {
+		m.Ciphers = types.StringNull()
 	}
 	if s.ALPN != nil {
 		m.ALPN = types.StringValue(*s.ALPN)
+	} else {
+		m.ALPN = types.StringNull()
 	}
 	if s.SNI != nil {
 		m.SNI = types.StringValue(*s.SNI)
+	} else {
+		m.SNI = types.StringNull()
 	}
 	if s.CheckSNI != nil {
 		m.CheckSNI = types.StringValue(*s.CheckSNI)
+	} else {
+		m.CheckSNI = types.StringNull()
 	}
 	if s.CheckPort != nil {
 		m.CheckPort = types.Int64Value(int64(*s.CheckPort))
+	} else {
+		m.CheckPort = types.Int64Null()
 	}
 	if s.InitAddr != nil {
 		m.InitAddr = types.StringValue(*s.InitAddr)
+	} else {
+		m.InitAddr = types.StringNull()
 	}
 	if s.AgentPort != nil {
 		m.AgentPort = types.Int64Value(int64(*s.AgentPort))
+	} else {
+		m.AgentPort = types.Int64Null()
 	}
 	if s.Track != nil {
 		m.Track = types.StringValue(*s.Track)
+	} else {
+		m.Track = types.StringNull()
 	}
 }

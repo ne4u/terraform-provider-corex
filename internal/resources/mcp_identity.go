@@ -83,18 +83,23 @@ func (r *McpIdentityResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	i := plan.toAPI()
-	result, err := r.cli.CreateMcpIdentity(ctx, i)
+	result, err := r.cli.CreateMcpIdentity(ctx, requestBody(&plan, i))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create MCP identity", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *McpIdentityResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state mcpIdentityModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -113,7 +118,7 @@ func (r *McpIdentityResource) Read(ctx context.Context, req resource.ReadRequest
 	}
 
 	state.fromAPI(i)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -126,14 +131,17 @@ func (r *McpIdentityResource) Update(ctx context.Context, req resource.UpdateReq
 	}
 
 	i := plan.toAPI()
-	result, err := r.cli.UpdateMcpIdentity(ctx, int(plan.ID.ValueInt64()), i)
+	result, err := r.cli.UpdateMcpIdentity(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, i))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update MCP identity", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -146,7 +154,7 @@ func (r *McpIdentityResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 
 	err := r.cli.DeleteMcpIdentity(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete MCP identity", err.Error())
 		return
 	}
@@ -224,6 +232,6 @@ func (m *mcpIdentityModel) fromAPI(i *client.McpIdentity) {
 	m.ExpiresAt = types.StringValue(emptyIfNil(i.ExpiresAt))
 	m.IdpSource = types.StringValue(i.IdpSource)
 	m.IdpExternalID = types.StringValue(emptyIfNil(i.IdpExternalID))
-	m.IdpUserInfo = types.StringValue(goMapToJSON(i.IdpUserInfo))
+	m.IdpUserInfo = jsonFromAPI(m.IdpUserInfo, i.IdpUserInfo)
 	m.LastUsedAt = types.StringValue(emptyIfNil(i.LastUsedAt))
 }

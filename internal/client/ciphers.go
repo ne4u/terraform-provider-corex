@@ -15,10 +15,6 @@ type CipherSuite struct {
 	TlsOptions           []string `json:"tls_options"`
 	MinTlsVersion        string   `json:"min_tls_version"`
 	QuantumSafe          bool     `json:"quantum_safe"`
-	HstsEnabled          bool     `json:"hsts_enabled"`
-	HstsMaxAge           int      `json:"hsts_max_age"`
-	HstsIncludeSubdomains bool     `json:"hsts_include_subdomains"`
-	HstsPreload          bool     `json:"hsts_preload"`
 	CreatedAt            time.Time `json:"created_at"`
 	UpdatedAt            time.Time `json:"updated_at"`
 }
@@ -40,23 +36,23 @@ func (c *Client) GetCipherSuite(ctx context.Context, id int) (*CipherSuite, erro
 	return &suite, nil
 }
 
-func (c *Client) CreateCipherSuite(ctx context.Context, suite *CipherSuite) (*CipherSuite, error) {
+func (c *Client) CreateCipherSuite(ctx context.Context, suite interface{}) (*CipherSuite, error) {
 	var result CipherSuite
 	err := c.CreateWithApply(ctx, "/cipher-suites", suite, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
-func (c *Client) UpdateCipherSuite(ctx context.Context, id int, suite *CipherSuite) (*CipherSuite, error) {
+func (c *Client) UpdateCipherSuite(ctx context.Context, id int, suite interface{}) (*CipherSuite, error) {
 	var result CipherSuite
 	// Per spec, UpdateCipherSuite uses CreateWithApply semantics (PUT with apply).
 	err := c.UpdateWithApply(ctx, fmt.Sprintf("/cipher-suites/%d", id), suite, &result)
-	if err != nil {
+	if err != nil && !IsApplyError(err) {
 		return nil, err
 	}
-	return &result, nil
+	return &result, err
 }
 
 func (c *Client) DeleteCipherSuite(ctx context.Context, id int) error {

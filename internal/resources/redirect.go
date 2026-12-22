@@ -74,18 +74,23 @@ func (r *RedirectResource) Create(ctx context.Context, req resource.CreateReques
 	}
 
 	rd := plan.toAPI(ctx)
-	result, err := r.cli.CreateRedirect(ctx, rd)
+	result, err := r.cli.CreateRedirect(ctx, requestBody(&plan, rd))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create redirect", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *RedirectResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state redirectModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -104,7 +109,7 @@ func (r *RedirectResource) Read(ctx context.Context, req resource.ReadRequest, r
 	}
 
 	state.fromAPI(ctx, rd)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -117,14 +122,17 @@ func (r *RedirectResource) Update(ctx context.Context, req resource.UpdateReques
 	}
 
 	rd := plan.toAPI(ctx)
-	result, err := r.cli.UpdateRedirect(ctx, int(plan.ID.ValueInt64()), rd)
+	result, err := r.cli.UpdateRedirect(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, rd))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update redirect", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -137,7 +145,7 @@ func (r *RedirectResource) Delete(ctx context.Context, req resource.DeleteReques
 	}
 
 	err := r.cli.DeleteRedirect(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete redirect", err.Error())
 		return
 	}

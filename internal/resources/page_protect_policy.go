@@ -50,11 +50,7 @@ func (r *PageProtectPolicyResource) Schema(_ context.Context, _ resource.SchemaR
 			"mode":                  stringAttr("Protection mode.", false),
 			"sample_rate_percent":   intAttr("Sample rate percentage.", false),
 			"report_path":           stringAttr("Report path.", false),
-			"directives": schema.MapAttribute{
-				Description:  "Directives map (key -> list of values).",
-				Optional:     true,
-				ElementType:  types.ListType{},
-			},
+			"directives": optionalMap("Directives map (key -> list of values).", types.ListType{ElemType: types.StringType}, false),
 		},
 	}
 }
@@ -72,18 +68,23 @@ func (r *PageProtectPolicyResource) Create(ctx context.Context, req resource.Cre
 	}
 
 	p := plan.toAPI(ctx)
-	result, err := r.cli.CreatePageProtectPolicy(ctx, p)
+	result, err := r.cli.CreatePageProtectPolicy(ctx, requestBody(&plan, p))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create page protect policy", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *PageProtectPolicyResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state pageProtectPolicyModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -102,7 +103,7 @@ func (r *PageProtectPolicyResource) Read(ctx context.Context, req resource.ReadR
 	}
 
 	state.fromAPI(ctx, p)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -115,14 +116,17 @@ func (r *PageProtectPolicyResource) Update(ctx context.Context, req resource.Upd
 	}
 
 	p := plan.toAPI(ctx)
-	result, err := r.cli.UpdatePageProtectPolicy(ctx, int(plan.ID.ValueInt64()), p)
+	result, err := r.cli.UpdatePageProtectPolicy(ctx, int(plan.ID.ValueInt64()), requestBody(&plan, p))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update page protect policy", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(ctx, result)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -135,7 +139,7 @@ func (r *PageProtectPolicyResource) Delete(ctx context.Context, req resource.Del
 	}
 
 	err := r.cli.DeletePageProtectPolicy(ctx, int(state.ID.ValueInt64()))
-	if err != nil {
+	if err != nil && !notFound(err) {
 		resp.Diagnostics.AddError("Failed to delete page protect policy", err.Error())
 		return
 	}

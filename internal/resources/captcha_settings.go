@@ -3,6 +3,7 @@ package resources
 import (
 	"context"
 
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -47,6 +48,7 @@ func (r *CaptchaSettingsResource) Schema(_ context.Context, _ resource.SchemaReq
 			"id": schema.StringAttribute{
 				Description: "Fixed singleton identifier.",
 				Computed:    true,
+				PlanModifiers: keepStringState,
 			},
 			"captcha_provider":      stringAttr("Captcha provider (cap, recaptcha, turnstile).", false),
 			"cap_site_key":          stringAttr("Cap site key.", false),
@@ -75,19 +77,24 @@ func (r *CaptchaSettingsResource) Create(ctx context.Context, req resource.Creat
 	}
 
 	s := plan.toAPI()
-	result, err := r.cli.UpdateCaptchaSettings(ctx, s)
+	result, err := r.cli.UpdateCaptchaSettings(ctx, requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to set captcha settings", err.Error())
-		return
+		if result == nil {
+			return
+		}
 	}
 
 	plan.fromAPI(result)
 	plan.ID = types.StringValue(captchaSettingsID)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *CaptchaSettingsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if applyPending(ctx, req, resp) {
+		return
+	}
 	var state captchaSettingsModel
 	diags := req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -107,7 +114,7 @@ func (r *CaptchaSettingsResource) Read(ctx context.Context, req resource.ReadReq
 
 	state.fromAPI(s)
 	state.ID = types.StringValue(captchaSettingsID)
-	diags = resp.State.Set(ctx, &state)
+	diags = setState(ctx, &resp.State, &state)
 	resp.Diagnostics.Append(diags...)
 }
 
@@ -120,21 +127,29 @@ func (r *CaptchaSettingsResource) Update(ctx context.Context, req resource.Updat
 	}
 
 	s := plan.toAPI()
-	result, err := r.cli.UpdateCaptchaSettings(ctx, s)
+	result, err := r.cli.UpdateCaptchaSettings(ctx, requestBody(&plan, s))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update captcha settings", err.Error())
-		return
+		if result == nil || keepPriorOnApplyError(ctx, err, req, resp) {
+			return
+		}
 	}
+	clearApplyPending(ctx, resp)
 
 	plan.fromAPI(result)
 	plan.ID = types.StringValue(captchaSettingsID)
-	diags = resp.State.Set(ctx, &plan)
+	diags = setState(ctx, &resp.State, &plan)
 	resp.Diagnostics.Append(diags...)
 }
 
 func (r *CaptchaSettingsResource) Delete(ctx context.Context, _ resource.DeleteRequest, _ *resource.DeleteResponse) {
 	// Singleton: delete is a no-op.
 	_ = ctx
+}
+
+func (r *CaptchaSettingsResource) ImportState(ctx context.Context, _ resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	// Singleton: any import ID is accepted; the fixed identifier is set on Read.
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), types.StringValue(captchaSettingsID))...)
 }
 
 func (m *captchaSettingsModel) toAPI() *client.CaptchaSettings {
@@ -177,9 +192,9 @@ func (m *captchaSettingsModel) fromAPI(s *client.CaptchaSettings) {
 	}
 	if s.CapSecret != nil {
 		m.CapSecret = types.StringValue(*s.CapSecret)
-	} else {
-		m.CapSecret = types.StringNull()
 	}
+	// Secrets are write-only: the API never returns them, so the
+	// configured value is kept.
 	if s.RecaptchaSiteKey != nil {
 		m.RecaptchaSiteKey = types.StringValue(*s.RecaptchaSiteKey)
 	} else {
@@ -187,9 +202,9 @@ func (m *captchaSettingsModel) fromAPI(s *client.CaptchaSettings) {
 	}
 	if s.RecaptchaSecret != nil {
 		m.RecaptchaSecret = types.StringValue(*s.RecaptchaSecret)
-	} else {
-		m.RecaptchaSecret = types.StringNull()
 	}
+	// Secrets are write-only: the API never returns them, so the
+	// configured value is kept.
 	if s.TurnstileSiteKey != nil {
 		m.TurnstileSiteKey = types.StringValue(*s.TurnstileSiteKey)
 	} else {
@@ -197,7 +212,7 @@ func (m *captchaSettingsModel) fromAPI(s *client.CaptchaSettings) {
 	}
 	if s.TurnstileSecret != nil {
 		m.TurnstileSecret = types.StringValue(*s.TurnstileSecret)
-	} else {
-		m.TurnstileSecret = types.StringNull()
 	}
+	// Secrets are write-only: the API never returns them, so the
+	// configured value is kept.
 }
