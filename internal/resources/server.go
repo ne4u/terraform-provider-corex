@@ -80,7 +80,7 @@ func (r *ServerResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			"inter":          intAttr("Health check interval in ms.", false),
 			"rise":           intAttr("Number of successful checks before server is considered up.", false),
 			"fall":           intAttr("Number of failed checks before server is considered down.", false),
-			"slowstart":      intAttr("Slow start time in ms.", false),
+			"slowstart":      intAttr("Slow start time in seconds, at most 900.", false),
 			"maxqueue":       intAttr("Maximum queue length.", false),
 			"ssl":            boolAttr("Enable SSL to backend.", false),
 			"verify":         stringAttr("SSL verification level (none/required).", false),
